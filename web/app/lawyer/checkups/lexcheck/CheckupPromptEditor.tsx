@@ -5,6 +5,7 @@ import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { isLegacyCheckupPromptDefault } from "@/lib/dd-segment-default-templates";
 
 const CUSTOM_LS = "lexcheck:checkup-report:saved-prompts:v1";
 
@@ -91,7 +92,9 @@ export function CheckupPromptEditor({
     const vk = versionStorageKey(token, sectionKey);
     const pk = promptStorageKey(token, sectionKey);
     const storedVersion = localStorage.getItem(vk) ?? "";
-    const alreadySeeded = storedVersion === version && (localStorage.getItem(pk) ?? "").trim() !== "";
+    const stored = localStorage.getItem(pk) ?? "";
+    const alreadySeeded =
+      storedVersion === version && stored.trim() !== "" && !isLegacyCheckupPromptDefault(sectionKey, stored);
     if (!alreadySeeded) {
       localStorage.setItem(pk, defaultText);
       localStorage.setItem(vk, version);

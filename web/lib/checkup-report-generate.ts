@@ -4,11 +4,14 @@ import {
   assembleAllModules,
   assembleAllModulesFull,
   buildModulesMarkdown,
+  buildNarrativeModulesMarkdown,
+  computeTotalScore,
   extractFreeformAnswers,
   DEFAULT_PRIORITY_THRESHOLDS,
-  type ModuleAssembly,
+  type ModuleNarrative,
   type PriorityThresholds,
 } from "@/lib/checkup-report-assemble";
+import { REPORT_FIRM_NAME } from "@/lib/report-layouts";
 import { readQuestionnaireConfigForCheckup } from "@/lib/questionnaire-templates";
 import { resolveLlmProfiles, callChatCompletionsWithFallback, type LlmProfileSource } from "@/lib/llm-resolve";
 import { parseJsonLenient } from "@/lib/quick-exam-json";
@@ -245,12 +248,12 @@ function buildReportNo(token: string, issueDate: Date): string {
   return `LX-${yyyy}${mm}${dd}-${seq}`;
 }
 
-function buildThirdPartyMarkdown(companyInfo: string, highlights: string): string | null {
+function buildThirdPartyMarkdown(companyInfo: string, highlights: string, headingLevel = "###"): string | null {
   const parts: string[] = [];
   if (companyInfo) parts.push(`基本信息：${companyInfo}`);
   if (highlights) parts.push(`重点提示：${highlights}`);
   if (parts.length === 0) return null;
-  return `### 三方背景信息\n\n${parts.join("\n\n")}`;
+  return `${headingLevel} 三方背景信息\n\n${parts.join("\n\n")}`;
 }
 
 /** LLM 偶尔会把本应是字符串的字段返回成嵌套对象；尽量从中恢复文本而不是整体报废这次解析。 */
@@ -262,22 +265,6 @@ function coerceToText(v: unknown): string {
       .join("\n\n");
   }
   return "";
-}
-
-function buildFusionModulesMarkdown(
-  modules: ModuleAssembly[],
-  bodies: Record<string, string>
-): { markdown: string; anyFallback: boolean } {
-  let anyFallback = false;
-  const markdown = modules
-    .map((m, i) => {
-      const aiBody = (bodies[String(i)] ?? "").trim();
-      if (!aiBody) anyFallback = true;
-      const body = aiBody || m.bodyMarkdown;
-      return `## ${m.title}模块　优先级：${m.priority}（${m.score}/${m.maxScore} 分）\n\n${body}`;
-    })
-    .join("\n\n");
-  return { markdown, anyFallback };
 }
 
 const NO_AI_NOTICE =
@@ -346,11 +333,23 @@ export async function generateCheckupReport(opts: {
   const issueDateObj = new Date();
   const issueDateCn = `${issueDateObj.getFullYear()}年${issueDateObj.getMonth() + 1}月${issueDateObj.getDate()}日`;
   const reportNo = buildReportNo(checkup.token, issueDateObj);
-  const headerFields = await getHeaderCompanyInfo(prisma, checkup, lawyerId, llmSource);
   // 注意：粗体标签后紧跟中文/英文冒号、冒号后又直接接非空白内容（如"**报告编号：**LX-..."）时，
   // CommonMark 的强调分隔符 flanking 规则会判定右侧 ** 不构成有效闭合定界符（前一个字符是标点、
   // 后一个字符又不是空白/标点），导致整行被解析成纯文本、字面显示 **——冒号必须放在闭合 ** 之外。
-  const headerLines = [
+  // 融合模式用"委托方/出具单位/总分"抬头；拼装和高级模式保留原有的六行抬头（需要额外提取企业登记信息）。
+  const headerFields = mode === "fusion" ? null : await getHeaderCompanyInfo(prisma, checkup, lawyerId, llmSource);
+  const totalScore = computeTotalScore(config, answers, thresholds);
+  const fusionHeaderLines = [
+    "# 企业法律顾问体检报告",
+    "",
+    `**委托方**：${companyName}`,
+    "",
+    `**出具单位**：${REPORT_FIRM_NAME}　**出具日期**：${issueDateObj.getFullYear()}/${issueDateObj.getMonth() + 1}/${issueDateObj.getDate()}`,
+    "",
+    `**总分**：${totalScore.score}/${totalScore.maxScore}（${Math.round(totalScore.ratio * 100)}%）　**整体评价**：${totalScore.healthLabel}`,
+    "",
+  ];
+  const detailHeaderLines = [
     `# ${companyName}法律体检报告`,
     "",
     `**报告编号**：${reportNo}`,
@@ -366,18 +365,28 @@ export async function generateCheckupReport(opts: {
     `**所属行业**：${headerFields?.industry || "未提供"}`,
     "",
   ];
+  const headerLines = mode === "fusion" ? fusionHeaderLines : detailHeaderLines;
   const fallbackModulesMarkdown =
-    modules.length === 0 ? "本次体检未发现需要重点关注的合规风险项。" : buildModulesMarkdown(modules);
+    modules.length === 0
+      ? "本次体检未发现需要重点关注的合规风险项。"
+      : mode === "fusion"
+        ? buildNarrativeModulesMarkdown(modules, {}).markdown
+        : buildModulesMarkdown(modules);
 
-  const thirdPartySection = await getThirdPartyReportSection(prisma, checkup, lawyerId, thirdPartyPromptMd, llmSource);
-  const thirdPartyLines = thirdPartySection ? [thirdPartySection, ""] : [];
+  // 高级模式的正文调用自己读三方报告原文，只有兜底拼装时才需要这段摘要，避免白白多调一次大模型。
+  const loadThirdPartyLines = async () => {
+    const section = await getThirdPartyReportSection(prisma, checkup, lawyerId, thirdPartyPromptMd, llmSource);
+    if (!section) return [];
+    return [mode === "fusion" ? section.replace(/^### /, "## ") : section, ""];
+  };
+  const thirdPartyLines = mode === "advanced" ? [] : await loadThirdPartyLines();
 
   const profiles = await resolveLlmProfiles(lawyerId, llmSource);
 
-  const noAiFallback = (notice: string = NO_AI_NOTICE) => {
+  const noAiFallback = async (notice: string = NO_AI_NOTICE) => {
     const reportText = [
       ...headerLines,
-      ...thirdPartyLines,
+      ...(mode === "advanced" ? await loadThirdPartyLines() : thirdPartyLines),
       `> ${notice}`,
       "",
       fallbackModulesMarkdown,
@@ -390,7 +399,7 @@ export async function generateCheckupReport(opts: {
   };
 
   if (profiles.length === 0) {
-    const result = noAiFallback();
+    const result = await noAiFallback();
     await prisma.quickExamReportJob.create({
       data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: result.reportText },
     });
@@ -442,7 +451,7 @@ export async function generateCheckupReport(opts: {
       const notice = retriedWithDetail
         ? "本次生成失败：问卷内容 + 三方报告摘要合并后可能仍然超出所配置大模型的上下文长度限制（已自动压缩三方报告仍未成功），建议精简客户自述或三方报告内容后重试，或更换上下文窗口更大的模型。"
         : NO_AI_NOTICE;
-      const fb = noAiFallback(notice);
+      const fb = await noAiFallback(notice);
       await prisma.quickExamReportJob.create({
         data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: fb.reportText },
       });
@@ -451,7 +460,7 @@ export async function generateCheckupReport(opts: {
 
     const { text: aiBody, degraded } = assessAdvancedOutput(result.text);
     if (!aiBody) {
-      const fb = noAiFallback();
+      const fb = await noAiFallback();
       await prisma.quickExamReportJob.create({
         data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: fb.reportText },
       });
@@ -485,12 +494,12 @@ export async function generateCheckupReport(opts: {
   const result = await callChatCompletionsWithFallback(profiles, {
     messages,
     temperature: 0.3,
-    max_tokens: mode === "fusion" ? 3000 : 1500,
+    max_tokens: mode === "fusion" ? 8000 : 1500,
     wantJson: true,
   });
 
   if (!result.ok) {
-    const fb = noAiFallback();
+    const fb = await noAiFallback();
     await prisma.quickExamReportJob.create({
       data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: fb.reportText },
     });
@@ -501,7 +510,7 @@ export async function generateCheckupReport(opts: {
 
   let summary = "";
   let actionPlan = "";
-  const moduleBodies: Record<string, string> = {};
+  const moduleBodies: Record<string, ModuleNarrative> = {};
   let degraded = false;
   try {
     const parsed = parseJsonLenient(raw) as {
@@ -513,8 +522,13 @@ export async function generateCheckupReport(opts: {
     actionPlan = coerceToText(parsed.actionPlan);
     if (parsed.moduleBodies && typeof parsed.moduleBodies === "object") {
       for (const [k, v] of Object.entries(parsed.moduleBodies as Record<string, unknown>)) {
-        const text = coerceToText(v);
-        if (text) moduleBodies[k] = text;
+        if (!v || typeof v !== "object") continue;
+        const part = v as Record<string, unknown>;
+        moduleBodies[k] = {
+          conclusion: coerceToText(part.conclusion),
+          risk: coerceToText(part.risk),
+          advice: coerceToText(part.advice),
+        };
       }
     }
   } catch {
@@ -534,7 +548,7 @@ export async function generateCheckupReport(opts: {
   if (modules.length === 0) {
     modulesMarkdown = "本次体检未发现需要重点关注的合规风险项。";
   } else if (mode === "fusion") {
-    const built = buildFusionModulesMarkdown(modules, moduleBodies);
+    const built = buildNarrativeModulesMarkdown(modules, moduleBodies);
     modulesMarkdown = built.markdown;
     if (built.anyFallback) degraded = true;
   } else {

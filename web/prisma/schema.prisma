@@ -64,6 +64,9 @@ model User {
   llmModel      String?
   llmApiKey     String?
   llmBaseUrl    String?
+
+  /** 律师选择的报告 Word 版式（见 lib/report-layouts.ts），为空用默认版式。 */
+  reportLayout String?
 }
 
 /** 邮箱验证码（登录/注册/换绑邮箱通用），每次生成新码、限时有效、一次性消费。 */

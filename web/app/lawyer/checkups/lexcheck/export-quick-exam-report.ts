@@ -1,6 +1,7 @@
 "use client";
 
 import { buildReportDocxDocument } from "@/lib/report-docx";
+import { parseReportLayout } from "@/lib/report-layouts";
 
 function triggerDownload(blob: Blob, filename: string) {
   const a = document.createElement("a");
@@ -35,7 +36,14 @@ export async function downloadQuickExamDocx(
   companyName?: string | null
 ) {
   const { Packer } = await import("docx");
-  const doc = await buildReportDocxDocument(text, { companyName, issueDate: generatedAt });
+  const res = await fetch("/api/lawyer/me/report-layout");
+  if (!res.ok) throw new Error("读取版式设置失败，请刷新页面后重试");
+  const { layout } = (await res.json()) as { layout?: string };
+  const doc = await buildReportDocxDocument(text, {
+    companyName,
+    issueDate: generatedAt,
+    layout: parseReportLayout(layout),
+  });
   const blob = await Packer.toBlob(doc);
   triggerDownload(blob, `${safeBaseName(baseName)}${timeSuffix(generatedAt)}.docx`);
 }

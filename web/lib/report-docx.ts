@@ -1,5 +1,7 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from "docx";
 import { markdownToDocxChildren } from "@/lib/quick-exam-markdown-docx";
+import { markdownToFormalDocxChildren } from "@/lib/report-docx-formal-body";
+import { DEFAULT_REPORT_LAYOUT, REPORT_FIRM_NAME, type ReportLayoutId } from "@/lib/report-layouts";
 
 /** 与登录页右侧品牌区（深藏青底 + 蓝色点缀波纹，见 components/hero-waves.tsx）同一套配色，用于封面兜底方案（背景图加载失败时）。 */
 const COVER_NAVY = "0B1958";
@@ -40,9 +42,10 @@ async function loadCoverBackgroundBytes(): Promise<Uint8Array | null> {
  * Word 报告封面：优先用真实背景图（深藏青底 + 蓝色波纹线条，设计稿见 public/assets/report-cover-bg.png，
  * 视觉上呼应登录页右侧背景/工作台左栏），以浮动图片铺满整页、置于文字下方；图片加载失败时（比如部署环境
  * 缺这个静态文件）回退成纯色块封面，保证报告仍然能正常生成。
- * 文字布局：正中偏上两行标题（报告标题+委托方名称），中间偏下两行品牌落款（HE PARTNERS+出具日期）。
+ * 文字布局：正中偏上两行标题（报告标题+委托方名称），中间偏下两行落款（律所名称+出具日期）。
  */
-async function buildCoverSectionChildren(opts: {
+async function buildNavyCoverChildren(opts: {
+  title: string;
   companyName: string;
   issueDate: string;
 }): Promise<(DocxParagraph | DocxTable)[]> {
@@ -69,7 +72,7 @@ async function buildCoverSectionChildren(opts: {
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 4400, after: 0 },
-      children: [new TextRun({ text: "企业法律体检报告", bold: true, color: "FFFFFF", size: 64, font: coverFont })],
+      children: [new TextRun({ text: opts.title, bold: true, color: "FFFFFF", size: 64, font: coverFont })],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -80,7 +83,7 @@ async function buildCoverSectionChildren(opts: {
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
-      children: [new TextRun({ text: "HE PARTNERS", bold: true, color: "FFFFFF", size: 32, font: coverFont })],
+      children: [new TextRun({ text: REPORT_FIRM_NAME, bold: true, color: "FFFFFF", size: 32, font: coverFont })],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -125,6 +128,94 @@ async function buildCoverSectionChildren(opts: {
     borders: { ...noBorders, insideHorizontal: noBorder, insideVertical: noBorder },
   });
   return [table];
+}
+
+/** 橙色简约封面：白底，左侧棕橙竖线，内含委托方名称、报告标题和律所名称，页面下方为出具日期。 */
+async function buildOrangeCoverChildren(opts: {
+  companyName: string;
+  issueDate: string;
+}): Promise<(DocxParagraph | DocxTable)[]> {
+  const { Paragraph, Table, TableRow, TableCell, TextRun, AlignmentType, WidthType, BorderStyle } = await import("docx");
+  const font = { name: "微软雅黑", eastAsia: "微软雅黑" };
+  const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  const line = (text: string, size: number, color: string, before: number, bold = false) =>
+    new Paragraph({
+      spacing: { before, after: 0 },
+      children: [new TextRun({ text, size, color, bold, font })],
+    });
+  const cell = new TableCell({
+    borders: { top: none, bottom: none, right: none, left: { style: BorderStyle.SINGLE, size: 48, color: "833F0A" } },
+    margins: { top: 120, bottom: 120, left: 300, right: 0 },
+    children: [
+      line(opts.companyName, 28, "595959", 0),
+      line("企业法律顾问体检报告", 72, "95583B", 160, true),
+      line(REPORT_FIRM_NAME, 32, "000000", 200),
+    ],
+  });
+  return [
+    new Paragraph({ spacing: { before: 3600, after: 0 }, children: [] }),
+    new Table({
+      rows: [new TableRow({ cantSplit: true, children: [cell] })],
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none },
+    }),
+    new Paragraph({
+      alignment: AlignmentType.LEFT,
+      spacing: { before: 5600, after: 0 },
+      children: [new TextRun({ text: `出具日期：${opts.issueDate}`, size: 24, color: "595959", font })],
+    }),
+  ];
+}
+
+/** 两套正文样式：classic 为原有样式；formal 为公文式（宋体正文、黑体黑色标题）。页边距两者一致。 */
+function buildStyles(formal: boolean) {
+  const line = { line: 360, lineRule: "auto" as const };
+  if (formal) {
+    const body = { ascii: "宋体", hAnsi: "宋体", eastAsia: "宋体", cs: "宋体" };
+    const head = { ascii: "黑体", hAnsi: "黑体", eastAsia: "黑体", cs: "黑体" };
+    const heading = (size: number, before: number, after: number) => ({
+      run: { font: head, size, bold: true, color: "000000" },
+      paragraph: { spacing: { before, after, ...line }, keepNext: true },
+    });
+    return {
+      default: {
+        document: { run: { font: body, size: 24, color: "000000" }, paragraph: { spacing: { after: 60, ...line } } },
+        heading1: heading(40, 0, 80),
+        heading2: heading(28, 160, 80),
+        heading3: heading(24, 120, 80),
+      },
+    };
+  }
+  return {
+    default: {
+      document: {
+        run: {
+          font: { name: "Arial" },
+          size: 22,
+        },
+        paragraph: { spacing: line },
+      },
+      // 一级标题现在专用于报告正文最顶部的文档标题（全文仅此一处，居中，见 markdownToDocxChildren 里
+      // depth===1 时的居中处理），字号必须明显大于二级/三级，避免看起来和下面的编号小标题混在一层。
+      heading1: {
+        run: { font: { name: "Arial", eastAsia: "黑体" }, size: 40, bold: true, color: "1F4D78" },
+        paragraph: { spacing: { before: 0, after: 200, ...line } },
+      },
+      heading2: {
+        run: { font: { name: "Arial", eastAsia: "黑体" }, size: 28, bold: true, color: COVER_NAVY },
+        paragraph: { spacing: { before: 200, after: 100, ...line } },
+      },
+      heading3: {
+        run: { font: { name: "Arial", eastAsia: "黑体" }, size: 24, bold: true, color: "2E74B5" },
+        paragraph: { spacing: { before: 160, after: 80, ...line } },
+      },
+      // 现在正文最深只用到三级标题，四级只是预留兜底，字号必须小于三级，避免层级反转。
+      heading4: {
+        run: { font: { name: "Arial", eastAsia: "黑体" }, size: 20, bold: true, color: "1A2E4A" },
+        paragraph: { spacing: { before: 140, after: 60, ...line }, keepNext: true },
+      },
+    },
+  };
 }
 
 /**
@@ -172,67 +263,58 @@ export function fixGfmTablesForDocx(md: string): string {
 
 /**
  * 构建报告正文对应的 docx Document 对象；供客户端导出（Packer.toBlob）和服务端邮件附件（Packer.toBuffer）共用。
- * 第一页是封面（独立 section，深藏青底 + 品牌名/标题/委托方/日期），第二页起是原有的正文内容，不受影响。
+ * 第一页是封面（独立 section），第二页起是正文；封面和正文样式由版式（lib/report-layouts.ts）决定。
  */
 export async function buildReportDocxDocument(
   text: string,
-  opts: { companyName?: string | null; issueDate?: Date } = {}
+  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId } = {}
 ) {
-  const { Document, Paragraph, TextRun } = await import("docx");
+  const { Document, Footer, PageNumber, Paragraph, TextRun, AlignmentType } = await import("docx");
+  const layout = opts.layout ?? DEFAULT_REPORT_LAYOUT;
+  const formal = layout !== "classic";
   const fixed = fixGfmTablesForDocx(text);
-  const { children, stats } = markdownToDocxChildren(fixed);
-  const useChildren =
-    stats.parseOk && children.length > 0
-      ? children
-      : fixed.split(/\n/).map(
-          (line) =>
-            new Paragraph({
-              children: [new TextRun({ text: line.length > 0 ? line : " " })],
-            })
-        );
-  if (stats.usedFallback || !stats.parseOk) {
-    if (process.env.NODE_ENV === "development") {
-      console.info("[report-docx] fallback to line paragraphs", stats);
+
+  const linesAsParagraphs = () =>
+    fixed.split(/\n/).map((line) => new Paragraph({ children: [new TextRun({ text: line.length > 0 ? line : " " })] }));
+  let body: (DocxParagraph | DocxTable)[] = [];
+  if (formal) {
+    try {
+      body = markdownToFormalDocxChildren(fixed);
+    } catch {
+      body = [];
     }
+  } else {
+    const { children, stats } = markdownToDocxChildren(fixed);
+    body = stats.parseOk ? children : [];
   }
-  const coverChildren = await buildCoverSectionChildren({
-    companyName: opts.companyName?.trim() || "（未填写公司名称）",
-    issueDate: formatCoverIssueDate(opts.issueDate ?? new Date()),
-  });
+  if (body.length === 0) body = linesAsParagraphs();
+
+  const companyName = opts.companyName?.trim() || "（未填写公司名称）";
+  const date = opts.issueDate ?? new Date();
+  const coverChildren =
+    layout === "orange"
+      ? await buildOrangeCoverChildren({
+          companyName,
+          issueDate: `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`,
+        })
+      : await buildNavyCoverChildren({
+          title: formal ? "企业法律顾问体检报告" : "企业法律体检报告",
+          companyName,
+          issueDate: formatCoverIssueDate(date),
+        });
+
+  const pageNumberFooter = () =>
+    new Footer({
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ children: [PageNumber.CURRENT], size: 21 })],
+        }),
+      ],
+    });
+
   return new Document({
-    styles: {
-      default: {
-        document: {
-          run: {
-            font: { name: "Arial" },
-            size: 22,
-          },
-          paragraph: {
-            spacing: { line: 360, lineRule: "auto" as const },
-          },
-        },
-        // 一级标题现在专用于报告正文最顶部的文档标题（全文仅此一处，居中，见 markdownToDocxChildren 里
-        // depth===1 时的居中处理），字号必须明显大于二级/三级，避免看起来和下面的编号小标题混在一层。
-        heading1: {
-          run: { font: { name: "Arial", eastAsia: "黑体" }, size: 40, bold: true, color: "1F4D78" },
-          paragraph: { spacing: { before: 0, after: 200, line: 360, lineRule: "auto" as const } },
-        },
-        heading2: {
-          run: { font: { name: "Arial", eastAsia: "黑体" }, size: 28, bold: true, color: COVER_NAVY },
-          paragraph: { spacing: { before: 200, after: 100, line: 360, lineRule: "auto" as const } },
-        },
-        heading3: {
-          run: { font: { name: "Arial", eastAsia: "黑体" }, size: 24, bold: true, color: "2E74B5" },
-          paragraph: { spacing: { before: 160, after: 80, line: 360, lineRule: "auto" as const } },
-        },
-        // 现在正文最深只用到三级标题（见下方 markdownToDocxChildren 的调用方），四级只是预留兜底，
-        // 字号必须小于三级，避免出现更深层级反而字号更大的层级反转。
-        heading4: {
-          run: { font: { name: "Arial", eastAsia: "黑体" }, size: 20, bold: true, color: "1A2E4A" },
-          paragraph: { spacing: { before: 140, after: 60, line: 360, lineRule: "auto" as const }, keepNext: true },
-        },
-      },
-    },
+    styles: buildStyles(formal),
     sections: [
       {
         properties: {
@@ -246,9 +328,11 @@ export async function buildReportDocxDocument(
         properties: {
           page: {
             margin: { top: 1202, bottom: 1440, left: 1202, right: 1202 },
+            ...(formal ? { pageNumbers: { start: 1 } } : {}),
           },
         },
-        children: useChildren,
+        ...(formal ? { footers: { default: pageNumberFooter() } } : {}),
+        children: body,
       },
     ],
   });
@@ -257,7 +341,7 @@ export async function buildReportDocxDocument(
 /** 服务端生成 docx 二进制，用于邮件附件等不经过浏览器的场景。 */
 export async function buildReportDocxBuffer(
   text: string,
-  opts: { companyName?: string | null; issueDate?: Date } = {}
+  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId } = {}
 ): Promise<Buffer> {
   const { Packer } = await import("docx");
   const doc = await buildReportDocxDocument(text, opts);

@@ -12,6 +12,7 @@ import {
   CHECKUP_REPORT_DISCLAIMER_SECTION_KEY,
   CHECKUP_REPORT_PROMPT_DEFAULTS,
   CHECKUP_REPORT_PROMPT_VERSION,
+  isLegacyCheckupPromptDefault,
 } from "@/lib/dd-segment-default-templates";
 import { DEFAULT_PRIORITY_THRESHOLDS, PRIORITY_THRESHOLDS_STORAGE_KEY } from "@/lib/checkup-report-assemble";
 import type { Answers, QuestionnaireSection } from "@/lib/questionnaire-types";
@@ -132,7 +133,8 @@ function readOrSeedCheckupPrompt(token: string, sectionKey: string): string {
   const vk = checkupPromptVersionStorageKey(token, sectionKey);
   const storedVersion = localStorage.getItem(vk) ?? "";
   const stored = localStorage.getItem(pk) ?? "";
-  if (storedVersion === CHECKUP_REPORT_PROMPT_VERSION && stored.trim()) return stored;
+  const current = storedVersion === CHECKUP_REPORT_PROMPT_VERSION && stored.trim();
+  if (current && !isLegacyCheckupPromptDefault(sectionKey, stored)) return stored;
   const fallback = CHECKUP_REPORT_PROMPT_DEFAULTS[sectionKey] ?? "";
   localStorage.setItem(pk, fallback);
   localStorage.setItem(vk, CHECKUP_REPORT_PROMPT_VERSION);
@@ -216,7 +218,7 @@ export function CheckupReportPanel({
   const [msg, setMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"questionnaire" | "report" | "history">("report");
   const [qDetailMode, setQDetailMode] = useState<"risk-only" | "all">("risk-only");
-  const [reportMode, setReportMode] = useState<"concat" | "fusion" | "advanced">("advanced");
+  const [reportMode, setReportMode] = useState<"concat" | "fusion" | "advanced">("fusion");
   const [llmSource, setLlmSource] = useState("");
   const [llmProfiles, setLlmProfiles] = useState<Array<{ source: string; model: string }>>([]);
   const [genBusy, setGenBusy] = useState(false);

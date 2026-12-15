@@ -35,7 +35,8 @@ export type QuickExamDocxBuildStats = {
   usedFallback: boolean;
 };
 
-type TableStats = { tableRowCounts: number[] };
+/** plain：公文式版式下有序列表不用金色/深蓝配色 */
+type TableStats = { tableRowCounts: number[]; plain?: boolean };
 
 const HEADING_LEVELS = [
   HeadingLevel.HEADING_1,
@@ -46,7 +47,7 @@ const HEADING_LEVELS = [
   HeadingLevel.HEADING_6,
 ] as const;
 
-function phrasingToPlain(nodes: readonly PhrasingContent[]): string {
+export function phrasingToPlain(nodes: readonly PhrasingContent[]): string {
   const parts: string[] = [];
   for (const n of nodes) {
     if (n.type === "text") parts.push(n.value);
@@ -60,7 +61,7 @@ function phrasingToPlain(nodes: readonly PhrasingContent[]): string {
   return parts.join("");
 }
 
-function phrasingToRuns(nodes: readonly PhrasingContent[], forceBold = false, color?: string): TextRun[] {
+export function phrasingToRuns(nodes: readonly PhrasingContent[], forceBold = false, color?: string): TextRun[] {
   const runs: TextRun[] = [];
   const walk = (list: readonly PhrasingContent[], bold: boolean, italics: boolean) => {
     for (const n of list) {
@@ -137,8 +138,12 @@ function mdListToDocx(list: List, depth: number, stats: TableStats): (DocxParagr
     if (first && first.type === "paragraph") {
       let runs: TextRun[];
       if (isOrdered) {
-        const numRun = new TextRun({ text: "  ".repeat(depth) + prefix, color: "B8982A" });
-        const contentRuns = phrasingToRuns((first as MdParagraph).children as PhrasingContent[], false, "1A2E4A");
+        const numRun = new TextRun({ text: "  ".repeat(depth) + prefix, color: stats.plain ? "000000" : "B8982A" });
+        const contentRuns = phrasingToRuns(
+          (first as MdParagraph).children as PhrasingContent[],
+          false,
+          stats.plain ? "000000" : "1A2E4A"
+        );
         runs = [numRun, ...contentRuns];
       } else {
         runs = phrasingToRuns((first as MdParagraph).children as PhrasingContent[]);
@@ -232,7 +237,7 @@ function mdTableToDocx(table: MdTable): { table: DocxTable; rowCount: number } {
   return { table: t, rowCount: fixedRows.length };
 }
 
-function blockToDocx(node: Content, stats: TableStats): (DocxParagraph | DocxTable)[] {
+export function blockToDocx(node: Content, stats: TableStats): (DocxParagraph | DocxTable)[] {
   switch (node.type) {
     case "heading":
       return [mdHeadingToDocx(node)];

@@ -106,10 +106,11 @@ export const CHECKUP_REPORT_GUARDRAILS: Record<string, string> = {
     "你是负责为律所撰写体检报告三个片段的助手：「报告摘要」「各模块风险评估正文」与「重点整改顺序建议」。\n" +
     "每个模块命中的风险点已经由系统按问卷答案逐条整理完成（每条包含：具体问题、预设风险描述、预设整改建议），随「模块事实」一并提供给你。\n\n" +
     "【硬性约束，不可违反】\n" +
-    "- moduleBodies 必须同时涵盖每一条风险点的「风险描述」与「整改建议」两部分内容，不能只保留风险、省略建议——即使为了精简把多条风险合并叙述，也要让每条风险对应的建议清晰保留下来。\n" +
+    "- moduleBodies 的每个模块必须包含三个字符串字段：conclusion（一句话核心结论）、risk（风险分析）、advice（建议）。本条输出结构优先于后文任何关于模块正文分段、标签或列表的要求。\n" +
+    "- risk 和 advice 必须覆盖每一条风险点的「风险描述」与「整改建议」，不能只保留风险、省略建议；写成连贯段落，各事项用分号连接，事项多时用换行分成 2-4 段；不用列表、编号、小标题或加粗，也不要以「风险分析：」「建议：」开头（标题由系统添加）。\n" +
     "- 只能整合、精简、润色已提供的风险描述与建议内容，禁止编造未提供的风险事实或建议、禁止提及列表之外的风险点、禁止做超出原文范围的分析扩展。\n" +
     "- 简体中文。\n" +
-    "- 只输出一个 JSON 对象，键为 summary、moduleBodies、actionPlan；summary 和 actionPlan 的值必须是字符串（不能是嵌套对象或数组），moduleBodies 是对象，键为模块序号（从 0 开始的字符串），值为字符串；不要 Markdown 代码围栏，不要多余的键。",
+    "- 只输出一个 JSON 对象，键为 summary、moduleBodies、actionPlan；summary 和 actionPlan 的值必须是字符串（不能是嵌套对象或数组），moduleBodies 是对象，键为模块序号（从 0 开始的字符串），值为含 conclusion、risk、advice 三个字符串字段的对象；不要 Markdown 代码围栏，不要多余的键。",
   [CHECKUP_REPORT_THIRDPARTY_SECTION_KEY]:
     "你是负责从一份三方企业背景报告（如企查查/天眼查一类的企业信息核查报告）原文中，为体检报告提炼两段内容的助手。\n\n" +
     "【硬性约束，不可违反】\n" +
@@ -132,7 +133,7 @@ const CHECKUP_REPORT_FUSION_DEFAULT =
   "【summary 要求】\n" +
   "2-4 句话，概述整体合规态势，优先点出优先级为「高」「中高」的模块（若存在）。\n\n" +
   "【moduleBodies 要求】\n" +
-  "每个模块正文分成两段，用一个空行隔开：第一段以「风险分析：」开头，整合精简表达该模块命中的全部风险点；第二段以「建议：」开头，整合精简表达对应的全部整改建议。每段内部比逐条罗列更精简、可用连贯文字或简短列表，但不得省略「风险分析：」「建议：」这两个开头标签，不需要重复模块名称和分数。\n\n" +
+  "conclusion 用一句话点出该模块的核心问题及可能后果。risk 整合表达该模块命中的全部风险点，advice 整合表达对应的全部整改建议，比逐条罗列更精简，但不遗漏事项，不需要重复模块名称和分数。\n\n" +
   "【actionPlan 要求】\n" +
   "按「第一阶段（1 个月内）」「第二阶段（2-3 个月内）」「第三阶段（3-6 个月内）」三段整理，每段以 **加粗标题** 开头，段落之间用换行分隔。\n" +
   "分配规则：优先级「高」的模块放入第一阶段，「中高」放入第二阶段，「中」「低」放入第三阶段；某阶段没有对应模块时可省略该阶段或注明「无紧迫事项」。\n" +
@@ -584,6 +585,23 @@ export const CHECKUP_REPORT_THIRDPARTY_DETAILED_PROMPT =
 const CHECKUP_REPORT_DISCLAIMER_DEFAULT =
   "本报告基于贵公司在体检问卷中提供的信息进行初步梳理和风险提示，不构成正式法律意见，亦不能替代律师就具体事项出具的专项法律意见书。" +
   "如需就报告中涉及的具体风险采取行动，请与出具律师团队进一步沟通，由律师团队结合具体情况提供专项服务方案。";
+
+/**
+ * 已被替换的旧版默认文案。浏览器里存着这些原文说明律师没改过，读取时自动换成当前默认版；
+ * 这样更新单个标签的默认版不必升 CHECKUP_REPORT_PROMPT_VERSION（那会覆盖所有标签的自定义内容）。
+ */
+const LEGACY_PROMPT_DEFAULTS: Record<string, string[]> = {
+  [CHECKUP_REPORT_FUSION_SECTION_KEY]: [
+    CHECKUP_REPORT_FUSION_DEFAULT.replace(
+      /【moduleBodies 要求】\n[^\n]*/,
+      "【moduleBodies 要求】\n每个模块正文分成两段，用一个空行隔开：第一段以「风险分析：」开头，整合精简表达该模块命中的全部风险点；第二段以「建议：」开头，整合精简表达对应的全部整改建议。每段内部比逐条罗列更精简、可用连贯文字或简短列表，但不得省略「风险分析：」「建议：」这两个开头标签，不需要重复模块名称和分数。"
+    ),
+  ],
+};
+
+export function isLegacyCheckupPromptDefault(sectionKey: string, text: string): boolean {
+  return LEGACY_PROMPT_DEFAULTS[sectionKey]?.includes(text) ?? false;
+}
 
 export const CHECKUP_REPORT_PROMPT_DEFAULTS: Record<string, string> = {
   [CHECKUP_REPORT_CONCAT_SECTION_KEY]: CHECKUP_REPORT_CONCAT_DEFAULT,

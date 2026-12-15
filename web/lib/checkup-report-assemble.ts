@@ -206,6 +206,64 @@ export function assembleAllModules(
   return modules;
 }
 
+const CN_DIGITS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+
+/** 1-99 的中文序号，用于模块编号。 */
+function cnOrdinal(n: number): string {
+  if (n <= 10) return CN_DIGITS[n - 1]!;
+  const tens = Math.floor(n / 10);
+  const ones = n % 10;
+  return `${tens > 1 ? CN_DIGITS[tens - 1] : ""}十${ones ? CN_DIGITS[ones - 1] : ""}`;
+}
+
+export type ModuleNarrative = { conclusion?: string; risk?: string; advice?: string };
+
+/** 把多条预设文案连成一段：去掉各自的句末标点，用分号连接。 */
+function joinSentences(items: string[]): string {
+  const parts = items.map((t) => t.trim().replace(/[。；;.]+$/, "")).filter(Boolean);
+  return parts.length > 0 ? `${parts.join("；")}。` : "";
+}
+
+/** 去掉模型偶尔带回的列表符号和加粗标记，并让每行独立成段。 */
+function cleanNarrative(text: string): string {
+  return text
+    .split(/\n+/)
+    .map((line) => line.replace(/^\s*(?:[-*•]\s+|#+\s*|\d{1,2}(?:、|[.)]\s+))/, "").trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
+ * 融合模式的模块正文：连续编号标题 → 加粗的一句话结论 → 风险分析 → 建议。
+ * 模型没给出的部分用问卷预设文案补齐（`anyFallback` 置真），保证每个模块的建议不会丢。
+ */
+export function buildNarrativeModulesMarkdown(
+  modules: ModuleAssembly[],
+  narratives: Record<string, ModuleNarrative>
+): { markdown: string; anyFallback: boolean } {
+  let anyFallback = false;
+  const markdown = modules
+    .map((m, i) => {
+      const ai = narratives[String(i)] ?? {};
+      const conclusion = (ai.conclusion ?? "").replace(/\*\*/g, "").replace(/\s*\n\s*/g, "").trim();
+      let risk = cleanNarrative(ai.risk ?? "");
+      let advice = cleanNarrative(ai.advice ?? "");
+      const presetAdvice = joinSentences(m.riskItems.map((r) => r.adviceText));
+      if (!conclusion || !risk || (!advice && presetAdvice)) anyFallback = true;
+      risk ||= joinSentences(m.riskItems.map((r) => r.riskText));
+      advice ||= presetAdvice;
+      // 问卷章节标题可能自带序号和"模块"二字，先去掉，按实际出现顺序重新连续编号
+      const title = m.title.replace(/^\s*[一二三四五六七八九十\d]+\s*[、.．]\s*/, "").replace(/模块\s*$/, "");
+      const blocks = [`## ${cnOrdinal(i + 1)}、${title}模块　优先级：${m.priority}（${m.score}/${m.maxScore} 分）`];
+      if (conclusion) blocks.push(`**${conclusion}**`);
+      blocks.push("### 风险分析：", risk);
+      if (advice) blocks.push("### 建议：", advice);
+      return blocks.join("\n\n");
+    })
+    .join("\n\n");
+  return { markdown, anyFallback };
+}
+
 export function buildModulesMarkdown(modules: ModuleAssembly[]): string {
   return modules
     .map((m) => `## ${m.title}模块　优先级：${m.priority}（${m.score}/${m.maxScore} 分）\n\n${m.bodyMarkdown}`)

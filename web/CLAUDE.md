@@ -373,6 +373,16 @@ shouldUseSyncPipeline() 判断
 
 ---
 
+## 版式设计与公文式报告结构（2026-12）
+
+**版式**（`lib/report-layouts.ts`）：`classic`（深蓝封面 + 原有 Arial 正文，默认）、`navy`（深蓝封面 + 公文式正文）、`orange`（白底棕橙竖线封面 + 公文式正文）。版式只影响 Word 导出和邮件附件，页边距三者一致；按律师账号存 `User.reportLayout`，接口 `/api/lawyer/me/report-layout`，页面在「AI配置 → 版式设计」。公文式正文在 `lib/report-docx-formal-body.ts`。缩略图 `public/assets/layout-*.png` 是用虚构公司导出后截图生成的，改版式后需重新生成（不要用真实客户数据）。各版式封面落款统一为 `REPORT_FIRM_NAME`。
+
+**融合模式结构**（生成页默认模式）：抬头为委托方 / 出具单位、出具日期 / 总分；模块按实际出现顺序连续编号，正文为「加粗结论 → ### 风险分析： → ### 建议：」，大模型按 `{conclusion, risk, advice}` 返回，缺失部分用问卷预设文案补齐（`buildNarrativeModulesMarkdown()`）。拼装和高级模式仍用原六行抬头。下文与此冲突的旧描述以本节为准。
+
+**提示词默认版更新方式**：只改某一个标签的默认版时，把旧原文加进 `LEGACY_PROMPT_DEFAULTS`，不要升 `CHECKUP_REPORT_PROMPT_VERSION`。
+
+---
+
 ## 账号体系（邮箱为主，手机号为辅）
 
 `User` 表：`email`（唯一，主账号标识，新账号必填）、`passwordHash`（可选，未设置时只能用邮箱验证码登录）、`phone`（唯一，可选，短信服务商未接入前仍可用共享临时验证码登录，作为辅助方式保留）。
@@ -380,6 +390,7 @@ shouldUseSyncPipeline() 判断
 **登录方式（`app/api/auth/verify/route.ts` 的 `method` 字段区分）：**
 - `email_code`：邮箱验证码登录/注册。验证码由 `lib/auth.ts` 的 `createEmailVerificationCode()` 生成（6 位数字，10 分钟有效，存 `EmailVerificationCode` 表，一次性消费），通过 `lib/email.ts` 的 `sendSystemEmail()` 用后台配置的系统邮箱真实发出——与旧的手机号"共享静态码"机制不同，这是每次都不一样的真实验证码。未注册邮箱走该接口会自动创建 **客户账号**（律师账号只能由管理员在后台添加），可选填手机号。
 - `email_password`：邮箱+密码登录。未设置过密码的账号会被拒绝并提示改用验证码登录。
+- `phone_password`：手机号+密码登录，规则同 `email_password`。
 - `phone_code`（默认，向后兼容）：手机号 + 共享临时验证码（`AuthSettings.tempCode`），机制未变。
 
 **密码管理：** `POST /api/auth/set-password`（已登录态自助设置/修改，首次设置不需要旧密码，已有密码则必须提供正确旧密码）。密码用 Node 内置 `crypto.scryptSync` 加盐哈希（`salt:hash` 存于 `passwordHash`），未引入 bcrypt 等第三方依赖。因为验证码登录随时可用，不需要单独做"忘记密码"邮件找回流程——忘记密码时改用验证码登录，登录后在「个人资料」重新设置即可。
@@ -390,7 +401,7 @@ shouldUseSyncPipeline() 判断
 
 **首页即登录页：** `app/page.tsx` 不再是营销落地页（原"关于/团队/应用/资源"板块已删除），改为左右分屏——左侧欢迎语 + `LoginForm`（通过 `app/HomeLoginPanel.tsx` 包一层处理登录成功后的跳转），右侧深蓝渐变 + SVG 波浪装饰 + "HE Partners" 大字。已登录用户访问 `/` 会被服务端直接重定向到工作台/问卷页；`/login`、`/login/lawyer`、`/login/user` 三个旧路由全部重定向到 `/`。全局 `AppChrome` 在 `/` 上隐藏 `SiteHeader`/`SiteFooter`（这个页面自带极简的品牌区/联系方式，不需要通用站头）。`SiteHeader` 里原本指向首页各板块锚点的导航（关于/团队/应用/资源/联系我们）随之整体移除。
 
-**登录 UI：** `components/auth/LoginForm.tsx`——单一账号输入框（不再分邮箱/手机号标签），根据输入内容自动识别类型（含 `@` 判为邮箱，匹配手机号正则判为手机号）决定登录方式：邮箱可选验证码/密码，手机号固定验证码。注册页固定"邮箱必填 + 手机号选填"两个字段（不随登录框的识别结果变化），统一走 `method: "email_code"`。`LoginDialog.tsx`、`/login` 两处入口都直接渲染这一个组件。
+**登录 UI：** `components/auth/LoginForm.tsx`——单一账号输入框（不再分邮箱/手机号标签），根据输入内容自动识别类型（含 `@` 判为邮箱，匹配手机号正则判为手机号）决定登录方式：邮箱和手机号都可选验证码/密码。注册页固定"邮箱必填 + 手机号选填"两个字段（不随登录框的识别结果变化），统一走 `method: "email_code"`。`LoginDialog.tsx`、`/login` 两处入口都直接渲染这一个组件。
 
 **客户端问卷相关页面（`/q`、`/q/new`、`/q/[token]`）未登录时的处理：** 不再各自内嵌一份登录表单（旧的 `ClientAuthGate` 组件已删除），统一 `redirect` 到首页并带上 `?next=<原始路径>`；首页 `app/page.tsx` 登录成功后会优先跳回 `next` 指定的地址（校验必须是站内相对路径，防止开放重定向），没有 `next` 时才按角色跳到默认落地页。这样任何入口触发的登录都只有首页这一套外观，避免出现新旧两套登录界面混杂、还带着全局页头页脚的观感割裂问题。
 

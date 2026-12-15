@@ -12,6 +12,7 @@ import {
   CHECKUP_REPORT_PROMPT_VERSION,
 } from "@/lib/dd-segment-default-templates";
 import { CheckupPromptEditor } from "./CheckupPromptEditor";
+import { ReportLayoutPicker } from "./ReportLayoutPicker";
 
 const TABS: Array<{
   key: string;
@@ -32,6 +33,9 @@ const TABS: Array<{
     placeholder: "报告末尾固定展示的免责声明文字，不经过大模型，逐字插入报告",
   },
 ];
+
+/** 版式设计不是提示词，单独渲染，不走 CheckupPromptEditor。 */
+const LAYOUT_TAB = "layout";
 
 export function PromptConfigPanel({ token }: { token: string; companyName: string | null }) {
   const [activeTab, setActiveTab] = useState(TABS[0]!.key);
@@ -55,9 +59,21 @@ export function PromptConfigPanel({ token }: { token: string; companyName: strin
             {tab.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setActiveTab(LAYOUT_TAB)}
+          className={`-mb-px shrink-0 border-b-2 px-1 py-2 text-base font-medium transition-colors ${
+            activeTab === LAYOUT_TAB
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          版式设计
+        </button>
       </div>
 
       <div className="min-h-0 flex-1">
+        {activeTab === LAYOUT_TAB ? <ReportLayoutPicker /> : null}
         {TABS.map((tab) =>
           tab.key === activeTab ? (
             <CheckupPromptEditor
