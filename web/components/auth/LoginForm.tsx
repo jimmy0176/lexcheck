@@ -104,9 +104,8 @@ export function LoginForm({
   const [notice, setNotice] = useState<string | null>(null);
 
   const accountKind = useMemo(() => detectAccountKind(account), [account]);
-  // 手机号只能用验证码；账号框还没输入内容时无法判断类型，此时按登录方式的默认值（密码）来显示，
-  // 避免"默认密码登录"在页面刚打开、账号框为空时被误判成手机号验证码界面。
-  const showPasswordField = loginMethod === "password" && accountKind !== "phone";
+  // 邮箱和手机号都支持密码 / 验证码两种登录方式，由用户自行切换。
+  const showPasswordField = loginMethod === "password";
 
   function switchTab(next: Tab) {
     setTab(next);
@@ -195,11 +194,11 @@ export function LoginForm({
       setErr("请输入正确的邮箱或手机号");
       return;
     }
-    if (accountKind === "email" && loginMethod === "password" && !password.trim()) {
+    if (loginMethod === "password" && !password.trim()) {
       setErr("请输入密码");
       return;
     }
-    if (!(accountKind === "email" && loginMethod === "password") && !loginCode.trim()) {
+    if (loginMethod === "code" && !loginCode.trim()) {
       setErr("请输入验证码");
       return;
     }
@@ -208,8 +207,10 @@ export function LoginForm({
     setBusy(true);
     try {
       const body =
-        accountKind === "email" && loginMethod === "password"
-          ? { method: "email_password", email: account, password }
+        loginMethod === "password"
+          ? accountKind === "email"
+            ? { method: "email_password", email: account, password }
+            : { method: "phone_password", phone: account, password }
           : accountKind === "email"
             ? { method: "email_code", email: account, code: loginCode }
             : { method: "phone_code", phone: account, code: loginCode };
@@ -360,7 +361,7 @@ export function LoginForm({
                 忘记密码？
               </button>
             </div>
-          ) : accountKind !== "phone" ? (
+          ) : (
             <div className="flex justify-start">
               <button
                 type="button"
@@ -374,7 +375,7 @@ export function LoginForm({
                 密码登录
               </button>
             </div>
-          ) : null}
+          )}
 
           <GlowBarButton onClick={() => void submitLogin()} disabled={busy}>
             <span className="flex w-full items-center justify-between">

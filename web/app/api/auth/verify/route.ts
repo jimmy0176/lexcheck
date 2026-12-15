@@ -13,7 +13,7 @@ import {
 export const runtime = "nodejs";
 
 type Body = {
-  method?: "phone_code" | "email_code" | "email_password";
+  method?: "phone_code" | "phone_password" | "email_code" | "email_password";
   phone?: string;
   email?: string;
   code?: string;
@@ -40,22 +40,27 @@ export async function POST(req: Request) {
     const settings = await getAuthSettings();
     const { prisma } = await import("@/lib/prisma");
 
-    if (method === "email_password") {
+    if (method === "email_password" || method === "phone_password") {
+      const byEmail = method === "email_password";
       const email = (body.email ?? "").trim();
+      const phone = (body.phone ?? "").trim();
       const password = body.password ?? "";
-      if (!isValidEmail(email)) {
+      if (byEmail && !isValidEmail(email)) {
         return NextResponse.json({ error: "bad_request", message: "请输入正确的邮箱地址" }, { status: 400 });
+      }
+      if (!byEmail && !isValidPhone(phone)) {
+        return NextResponse.json({ error: "bad_request", message: "请输入正确的手机号" }, { status: 400 });
       }
       if (!password) {
         return NextResponse.json({ error: "bad_request", message: "请输入密码" }, { status: 400 });
       }
-      const user = await prisma.user.findUnique({ where: { email } });
+      const user = await prisma.user.findUnique({ where: byEmail ? { email } : { phone } });
       if (!user) {
         return NextResponse.json({ error: "not_found", message: "账号不存在" }, { status: 400 });
       }
       if (!user.passwordHash) {
         return NextResponse.json(
-          { error: "no_password", message: "该账号尚未设置密码，请使用邮箱验证码登录" },
+          { error: "no_password", message: "该账号尚未设置密码，请使用验证码登录" },
           { status: 400 }
         );
       }
