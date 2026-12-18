@@ -15,6 +15,9 @@
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
+    "@alicloud/dypnsapi20170525": "^3.0.0",
+    "@alicloud/openapi-client": "^0.4.15",
+    "@alicloud/tea-util": "^1.4.11",
     "@prisma/client": "^6.19.3",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "class-variance-authority": "^0.7.1",

@@ -81,6 +81,18 @@ model EmailVerificationCode {
   @@index([email, code])
 }
 
+/** 短信发送记录（只记发送时间，不存验证码），用于 60 秒/日上限防刷。 */
+model SmsSendLog {
+  id        String   @id @default(cuid())
+  phone     String
+  purpose   String   @default("login")
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([phone, purpose, createdAt])
+  @@index([ip, createdAt])
+}
+
 model Session {
   id        String   @id @default(cuid())
   userId    String

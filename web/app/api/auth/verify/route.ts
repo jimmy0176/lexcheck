@@ -9,6 +9,7 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
+import { checkVerificationSms, isSmsConfigured } from "@/lib/sms";
 
 export const runtime = "nodejs";
 
@@ -151,19 +152,25 @@ export async function POST(req: Request) {
     if (!code) {
       return NextResponse.json({ error: "bad_request", message: "请输入验证码" }, { status: 400 });
     }
-    if (!settings.tempCodeEnabled) {
-      return NextResponse.json(
-        { error: "code_service_unavailable", message: "验证码服务暂未开通，请联系管理员" },
-        { status: 400 }
-      );
-    }
-    if (code !== settings.tempCode) {
-      return NextResponse.json({ error: "bad_code", message: "验证码错误" }, { status: 400 });
+    const smsOn = isSmsConfigured();
+    if (!smsOn) {
+      if (!settings.tempCodeEnabled) {
+        return NextResponse.json(
+          { error: "code_service_unavailable", message: "验证码服务暂未开通，请联系管理员" },
+          { status: 400 }
+        );
+      }
+      if (code !== settings.tempCode) {
+        return NextResponse.json({ error: "bad_code", message: "验证码错误" }, { status: 400 });
+      }
     }
 
     const existing = await prisma.user.findUnique({ where: { phone } });
     let userId: string;
     if (existing) {
+      if (smsOn && !(await checkVerificationSms(phone, code))) {
+        return NextResponse.json({ error: "bad_code", message: "验证码错误或已过期" }, { status: 400 });
+      }
       userId = existing.id;
     } else {
       if (settings.registrationMode === "invite_only") {
@@ -176,6 +183,10 @@ export async function POST(req: Request) {
       const companyName = (body.companyName ?? "").trim();
       if (!name || !companyName) {
         return NextResponse.json({ error: "bad_request", message: "请填写姓名和公司名称" }, { status: 400 });
+      }
+      // 表单校验全部通过后才消费一次性验证码，避免注定失败的请求烧掉验证码
+      if (smsOn && !(await checkVerificationSms(phone, code))) {
+        return NextResponse.json({ error: "bad_code", message: "验证码错误或已过期" }, { status: 400 });
       }
       const created = await prisma.user.create({
         data: { phone, role: "client", name, companyName },
