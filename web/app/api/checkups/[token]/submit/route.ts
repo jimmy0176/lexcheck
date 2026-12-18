@@ -14,7 +14,7 @@ export async function POST(
 ) {
   const { token } = await params;
   const user = await getSessionUser();
-  if (!user || user.role !== "client") {
+  if (!user || (user.role !== "client" && user.role !== "lawyer")) {
     return NextResponse.json({ ok: false, message: "unauthorized" }, { status: 401 });
   }
   const body = (await req.json()) as {
@@ -39,7 +39,10 @@ export async function POST(
   try {
     const prisma = await getPrisma();
     const existing = await prisma.checkup.findUnique({ where: { token } });
-    if (existing && existing.clientId !== user.id) {
+    if (user.role === "lawyer" && !existing) {
+      return NextResponse.json({ ok: false, message: "not_found" }, { status: 404 });
+    }
+    if (user.role === "client" && existing && existing.clientId !== user.id) {
       return NextResponse.json({ ok: false, message: "forbidden" }, { status: 403 });
     }
     const checkup = await prisma.checkup.upsert({

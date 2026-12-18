@@ -55,9 +55,9 @@ export function SiteHeader() {
         <div className="flex min-w-0 items-center gap-6 sm:gap-10">
           <Link
             href="/"
-            className="shrink-0 font-heading text-xl font-semibold leading-none tracking-[0.06em] text-foreground sm:text-2xl"
+            className="shrink-0 text-xl font-semibold leading-none tracking-[0.06em] text-foreground sm:text-2xl"
           >
-            HE Partners
+            1+N 法律顾问赋能
           </Link>
         </div>
         <div className="flex shrink-0 items-center gap-4 sm:gap-5">

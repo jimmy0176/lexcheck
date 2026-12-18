@@ -32,8 +32,10 @@ type CollectedItem = {
   templateName: string | null;
 };
 
-export function QuestionnaireConfigPanel() {
-  const [activeTab, setActiveTab] = useState<"templates" | "assign" | "uncollected" | "collected">("templates");
+type ActiveTab = "templates" | "assign" | "uncollected" | "collected" | "proxy";
+
+export function QuestionnaireConfigPanel({ initialTab }: { initialTab?: ActiveTab } = {}) {
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab ?? "templates");
   const [templates, setTemplates] = useState<TemplateItem[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -219,6 +221,33 @@ export function QuestionnaireConfigPanel() {
     }
   }
 
+  const [proxyClientId, setProxyClientId] = useState("");
+  const [proxyTemplateId, setProxyTemplateId] = useState("");
+  const [proxyBusy, setProxyBusy] = useState(false);
+  const [proxyErr, setProxyErr] = useState<string | null>(null);
+
+  async function startProxyFill() {
+    setProxyErr(null);
+    if (!proxyClientId || !proxyTemplateId) {
+      setProxyErr("请先选择客户和问卷");
+      return;
+    }
+    setProxyBusy(true);
+    try {
+      const res = await fetch("/api/lawyer/proxy-fill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: proxyClientId, templateId: proxyTemplateId }),
+      });
+      const json = (await res.json()) as { token?: string; message?: string };
+      if (!res.ok || !json.token) throw new Error(json.message ?? `操作失败 ${res.status}`);
+      window.location.href = `/q/${json.token}`;
+    } catch (e) {
+      setProxyErr(e instanceof Error ? e.message : String(e));
+      setProxyBusy(false);
+    }
+  }
+
   async function loadCollected() {
     setCollectedErr(null);
     try {
@@ -244,6 +273,15 @@ export function QuestionnaireConfigPanel() {
   }
 
   useEffect(() => {
+    if (activeTab === "proxy") {
+      if (!clients) {
+        void fetch("/api/lawyer/clients", { cache: "no-store" })
+          .then((r) => r.json())
+          .then((j: { clients: ClientItem[] }) => setClients(j.clients))
+          .catch((e) => setProxyErr(String(e)));
+      }
+      if (uncollected === null) void loadUncollected();
+    }
     if (activeTab === "collected" && collected === null) {
       void loadCollected();
     }
@@ -344,6 +382,17 @@ export function QuestionnaireConfigPanel() {
             }`}
           >
             已收集
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("proxy")}
+            className={`-mb-px shrink-0 border-b-2 px-1 py-2 text-base font-medium transition-colors ${
+              activeTab === "proxy"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            问卷代填
           </button>
         </div>
 
@@ -664,6 +713,87 @@ export function QuestionnaireConfigPanel() {
             </Button>
           </section>
         ) : null}
+        </>
+        ) : activeTab === "proxy" ? (
+        <>
+        <section className="space-y-4 rounded-md border p-4">
+          <div>
+            <h2 className="text-sm font-medium">问卷代填</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              替企业客户填写问卷：选择客户和问卷后进入填写页。该客户在此问卷下已有未提交草稿时会接着填；
+              没有则新建一份。问卷归属该客户账号，客户登录后能看到你代填的内容，也可以继续修改后提交。
+            </p>
+          </div>
+          {proxyErr ? (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {proxyErr}
+            </div>
+          ) : null}
+          <div className="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm text-muted-foreground">客户</label>
+              <select className={inputCls} value={proxyClientId} onChange={(e) => setProxyClientId(e.target.value)}>
+                <option value="">{clients ? "请选择客户" : "加载中…"}</option>
+                {(clients ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.companyName || c.name || c.email || c.phone || c.id}
+                    {c.companyName && c.name ? `（${c.name}）` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm text-muted-foreground">问卷</label>
+              <select className={inputCls} value={proxyTemplateId} onChange={(e) => setProxyTemplateId(e.target.value)}>
+                <option value="">{templates ? "请选择问卷" : "加载中…"}</option>
+                {(templates ?? []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <Button type="button" size="sm" disabled={proxyBusy} onClick={() => void startProxyFill()}>
+            {proxyBusy ? "进入中…" : "开始代填"}
+          </Button>
+        </section>
+
+        <section className="space-y-3 rounded-md border p-4">
+          <h2 className="text-sm font-medium">进行中的草稿（{uncollected?.length ?? 0}）</h2>
+          {!uncollected ? (
+            <div className="text-sm text-muted-foreground">加载中…</div>
+          ) : uncollected.length === 0 ? (
+            <div className="text-sm text-muted-foreground">暂无未提交的草稿。</div>
+          ) : (
+            <div className="overflow-x-auto rounded-sm border">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">公司名称</th>
+                    <th className="px-3 py-2 font-medium">联系人</th>
+                    <th className="px-3 py-2 font-medium">使用问卷</th>
+                    <th className="px-3 py-2 font-medium">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {uncollected.map((item) => (
+                    <tr key={item.id} className="border-b last:border-0">
+                      <td className="px-3 py-2">{item.companyName || "—"}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{item.contactName || "—"}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{item.templateName || "—"}</td>
+                      <td className="px-3 py-2">
+                        <a className="text-primary underline underline-offset-2" href={`/q/${item.token}`}>
+                          继续填写
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
         </>
         ) : activeTab === "uncollected" ? (
         <>

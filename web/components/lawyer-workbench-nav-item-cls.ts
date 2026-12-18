@@ -5,7 +5,9 @@
  * 报错"不能从服务端调用客户端函数"。
  */
 export function workbenchNavItemCls(active: boolean) {
-  return `block rounded-md px-3 py-2 text-base transition-colors ${
-    active ? "bg-sidebar-accent text-white" : "text-white/60 hover:bg-sidebar-accent hover:text-white"
+  return `block rounded-md px-3 py-1.5 text-base transition-colors ${
+    active
+      ? "bg-sidebar-primary font-medium text-sidebar-primary-foreground"
+      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
   }`;
 }

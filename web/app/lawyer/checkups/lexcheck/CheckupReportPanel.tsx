@@ -679,7 +679,7 @@ export function CheckupReportPanel({
                 )}
 
                 {showSendPanel ? (
-                  <div className="mt-2 shrink-0 space-y-2 rounded-md border border-border/60 px-3 py-2.5">
+                  <div className="mt-2 shrink-0 space-y-2 rounded-md border border-border px-3 py-2.5">
                     <div className="text-xs font-medium text-foreground">发送报告到客户邮箱</div>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="block space-y-1">
@@ -726,7 +726,7 @@ export function CheckupReportPanel({
                 ) : null}
 
                 {runDetail.startedAt != null ? (
-                  <div className="mt-2 shrink-0 space-y-1 rounded-sm border border-border/60 px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
+                  <div className="mt-2 shrink-0 space-y-1 rounded-sm border border-border px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
                     <div className="text-sm">
                       <span className="text-muted-foreground">耗时：</span>
                       {formatDuration((runDetail.endedAt ?? Date.now()) - runDetail.startedAt)}
@@ -808,7 +808,7 @@ export function CheckupReportPanel({
                               : "fusion"
                         )
                       }
-                      className="h-9 rounded-sm border border-border/60 bg-transparent px-2 text-sm text-muted-foreground"
+                      className="h-9 rounded-sm border border-border bg-transparent px-2 text-sm text-muted-foreground"
                     >
                       <option value="fusion">融合模式</option>
                       <option value="concat">拼装模式</option>
@@ -818,7 +818,7 @@ export function CheckupReportPanel({
                       value={llmSource}
                       disabled={genBusy || Boolean(finalizedAt)}
                       onChange={(e) => setLlmSource(e.target.value)}
-                      className="h-9 rounded-sm border border-border/60 bg-transparent px-2 text-sm text-muted-foreground"
+                      className="h-9 rounded-sm border border-border bg-transparent px-2 text-sm text-muted-foreground"
                     >
                       <option value="">模型选择（自动）</option>
                       {llmProfiles.map((p) => (

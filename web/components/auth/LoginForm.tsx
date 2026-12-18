@@ -5,11 +5,11 @@ import { ArrowRight, KeyRound, Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const inputWrapCls = "relative";
-const inputIconCls = "pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[#007BFC]";
+const inputIconCls = "pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-primary";
 const inputCls =
-  "h-11 w-full appearance-none rounded-lg border border-transparent bg-[#F2F8FF] pl-10 pr-3 text-base outline-none transition-colors focus:border-blue-500 focus:bg-background focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:bg-blue-500/10";
+  "h-11 w-full appearance-none rounded-lg border border-transparent bg-muted pl-10 pr-3 text-base outline-none transition-colors focus:border-primary focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/25 dark:bg-primary/10";
 const plainInputCls =
-  "h-10 w-full appearance-none rounded-lg border border-transparent bg-[#F2F8FF] px-3 text-base outline-none transition-colors focus:border-blue-500 focus:bg-background focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:bg-blue-500/10";
+  "h-10 w-full appearance-none rounded-lg border border-transparent bg-muted px-3 text-base outline-none transition-colors focus:border-primary focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/25 dark:bg-primary/10";
 
 type Tab = "login" | "register";
 type AccountKind = "email" | "phone" | "unknown";
@@ -56,8 +56,8 @@ function GlowBarButton({
       disabled={disabled}
       className={`group relative h-11 w-full overflow-hidden rounded-lg text-base font-medium transition-transform active:scale-[0.99] disabled:cursor-not-allowed ${
         tone === "solid"
-          ? "bg-[#007BFC] text-white shadow-md shadow-blue-500/30 transition-colors duration-300 hover:bg-[#030F59]"
-          : "border border-blue-200 bg-background text-blue-600 dark:border-blue-400/30"
+          ? "bg-primary text-primary-foreground shadow-md shadow-primary/30 transition-colors duration-300 hover:bg-primary/85"
+          : "border border-primary/40 bg-background text-primary dark:border-primary/40"
       }`}
     >
       <span
@@ -66,8 +66,8 @@ function GlowBarButton({
         style={{
           background:
             tone === "solid"
-              ? "radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgba(0,123,252,0.55), transparent 70%)"
-              : "radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgba(37,99,235,0.18), transparent 70%)",
+              ? "radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,0.45), transparent 70%)"
+              : "radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgba(233,85,19,0.18), transparent 70%)",
         }}
       />
       <span className="relative z-10 flex w-full items-center justify-start px-5">{children}</span>
@@ -340,7 +340,7 @@ export function LoginForm({
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                className="ml-1 text-sm text-blue-600 hover:underline underline-offset-2"
+                className="ml-1 text-sm text-primary hover:underline underline-offset-2"
                 onClick={() => {
                   setLoginMethod("code");
                   setErr(null);
@@ -365,7 +365,7 @@ export function LoginForm({
             <div className="flex justify-start">
               <button
                 type="button"
-                className="ml-1 text-sm text-blue-600 hover:underline underline-offset-2"
+                className="ml-1 text-sm text-primary hover:underline underline-offset-2"
                 onClick={() => {
                   setLoginMethod("password");
                   setErr(null);

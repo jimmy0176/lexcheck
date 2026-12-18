@@ -27,7 +27,7 @@ export default async function LawyerClientsPage() {
   return (
     <main className="h-dvh overflow-hidden bg-background">
       <div className="flex h-full w-full flex-col px-1 py-1">
-        <div className="grid min-h-0 flex-1 gap-0 xl:grid-cols-[333px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 gap-0 xl:grid-cols-[233px_minmax(0,1fr)]">
           <div className="min-h-0">
             <LawyerWorkbenchSidebar groups={navGroups} isAdmin={lawyer.isAdmin} className="rounded-r-none" />
           </div>

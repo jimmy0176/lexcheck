@@ -13,13 +13,20 @@ export default async function QuestionnairePage({
   if (!user) {
     redirect(`/?next=${encodeURIComponent(`/q/${token}`)}`);
   }
-  if (user.role !== "client") {
+  const isLawyer = user.role === "lawyer";
+  if (user.role !== "client" && !isLawyer) {
     redirect("/lawyer/checkups/lexcheck");
   }
 
   const { prisma } = await import("@/lib/prisma");
-  const checkup = await prisma.checkup.findUnique({ where: { token }, select: { clientId: true } });
-  if (checkup && checkup.clientId !== user.id) {
+  const checkup = await prisma.checkup.findUnique({
+    where: { token },
+    select: { clientId: true, client: { select: { companyName: true, name: true, phone: true } } },
+  });
+  if (isLawyer && !checkup) {
+    redirect("/lawyer/checkups/lexcheck?view=questionnaire-config&tab=proxy");
+  }
+  if (!isLawyer && checkup && checkup.clientId !== user.id) {
     return (
       <main className="min-h-dvh bg-background">
         <div className="mx-auto w-full max-w-lg px-6 py-16">
@@ -33,9 +40,10 @@ export default async function QuestionnairePage({
   return (
     <QuestionnaireClient
       token={token}
-      defaultCompanyName={user.companyName ?? ""}
-      defaultContactName={user.name ?? ""}
-      defaultContactPhone={user.phone ?? ""}
+      defaultCompanyName={(isLawyer ? checkup?.client?.companyName : user.companyName) ?? ""}
+      defaultContactName={(isLawyer ? checkup?.client?.name : user.name) ?? ""}
+      defaultContactPhone={(isLawyer ? checkup?.client?.phone : user.phone) ?? ""}
+      proxyBackHref={isLawyer ? "/lawyer/checkups/lexcheck?view=questionnaire-config&tab=proxy" : undefined}
     />
   );
 }

@@ -152,7 +152,7 @@ export function CheckupReportHistoryPanel({
                 void handlePreview(job);
               }
             }}
-            className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border/60 px-2.5 py-2 hover:bg-muted/40"
+            className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 hover:bg-muted/40"
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 truncate text-foreground">

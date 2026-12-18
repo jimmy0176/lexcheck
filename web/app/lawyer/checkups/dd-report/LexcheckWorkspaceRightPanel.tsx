@@ -918,7 +918,7 @@ useEffect(() => {
               </dl>
             </Card>
             <div className="overflow-hidden rounded-lg border border-border/80 bg-background/40">
-              <div className="flex items-stretch gap-1 border-b border-border/50 bg-muted/15 px-2 py-1.5 sm:px-3">
+              <div className="flex items-stretch gap-1 border-b border-border bg-muted/15 px-2 py-1.5 sm:px-3">
                 <button
                   type="button"
                   onClick={() => setQDetailOpen((o) => !o)}
@@ -934,7 +934,7 @@ useEffect(() => {
                   </span>
                   <span className="min-w-0 truncate">问卷详情</span>
                 </button>
-                <div className="flex shrink-0 items-center gap-1 border-l border-border/60 pl-1.5">
+                <div className="flex shrink-0 items-center gap-1 border-l border-border pl-1.5">
                   <Button
                     type="button"
                     size="sm"
@@ -968,11 +968,11 @@ useEffect(() => {
               ) : null}
             </div>
             <div className="overflow-hidden rounded-lg border border-border/80 bg-background/40">
-              <div className="flex items-stretch gap-1 border-b border-border/50 bg-muted/15 px-2 py-1.5 sm:px-3">
+              <div className="flex items-stretch gap-1 border-b border-border bg-muted/15 px-2 py-1.5 sm:px-3">
                 <div className="flex min-w-0 flex-1 items-center py-1 text-left text-sm font-medium leading-tight text-foreground">
                   <span className="min-w-0 truncate">体检报告</span>
                 </div>
-                <div className="flex shrink-0 items-center gap-0.5 border-l border-border/60 pl-1.5">
+                <div className="flex shrink-0 items-center gap-0.5 border-l border-border pl-1.5">
                   <Button
                     type="button"
                     variant="ghost"
@@ -1023,7 +1023,7 @@ useEffect(() => {
               <div className="px-3 py-3 text-xs">
                 {/* 历史报告选择器 */}
                 {!historyLoading && quickExamHistory.length > 0 && (
-                  <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2 text-[11px]">
+                  <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-2 text-[11px]">
                     <span className="shrink-0 text-muted-foreground">历史记录</span>
                     <select
                       className="min-w-0 flex-1 rounded border bg-background px-1.5 py-1 text-[11px] text-foreground"
@@ -1053,7 +1053,7 @@ useEffect(() => {
                   </div>
                 )}
                 {quickExamRunDetail.startedAt != null ? (
-                  <div className="mb-2 space-y-1.5 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
+                  <div className="mb-2 space-y-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
                     <div className="font-semibold text-foreground">本次生成过程</div>
                     {quickExamRunDetail.stats ? (
                       <>
@@ -1170,7 +1170,7 @@ useEffect(() => {
                     key={a.id}
                     className="overflow-hidden rounded-lg border border-border/80 bg-background/40"
                   >
-                    <div className="flex items-stretch gap-1 border-b border-border/50 bg-muted/15 px-2 py-1.5 sm:px-3">
+                    <div className="flex items-stretch gap-1 border-b border-border bg-muted/15 px-2 py-1.5 sm:px-3">
                       <button
                         type="button"
                         onClick={() => toggleExtractIndex(i)}
@@ -1188,7 +1188,7 @@ useEffect(() => {
                           {a.fileName}
                         </span>
                       </button>
-                      <div className="flex shrink-0 items-center gap-1 border-l border-border/60 pl-1.5 text-xs text-muted-foreground">
+                      <div className="flex shrink-0 items-center gap-1 border-l border-border pl-1.5 text-xs text-muted-foreground">
                         {aiText ? (
                           <span className="hidden sm:inline">AI关键内容 {aiText.length} 字</span>
                         ) : null}
@@ -1305,7 +1305,7 @@ useEffect(() => {
                   key={section.key}
                   className="overflow-hidden rounded-lg border border-border/80 bg-background/40"
                 >
-                  <div className="flex items-stretch gap-1 border-b border-border/50 bg-muted/15 px-2 py-1.5 sm:px-3">
+                  <div className="flex items-stretch gap-1 border-b border-border bg-muted/15 px-2 py-1.5 sm:px-3">
                     <button
                       type="button"
                       onClick={() => toggleSectionIndex(i)}
@@ -1321,7 +1321,7 @@ useEffect(() => {
                       </span>
                       <span className="min-w-0 truncate">{section.name}</span>
                     </button>
-                    <div className="flex shrink-0 items-center gap-0.5 border-l border-border/60 pl-1.5">
+                    <div className="flex shrink-0 items-center gap-0.5 border-l border-border pl-1.5">
                       <Button
                         type="button"
                         variant="ghost"

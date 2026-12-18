@@ -21,7 +21,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "HE Partners — 企业法律合规体检",
+  title: "1+N 法律顾问赋能 — 企业法律合规体检",
   description: "企业法律顾问体检问卷与律师工作台",
 };
 

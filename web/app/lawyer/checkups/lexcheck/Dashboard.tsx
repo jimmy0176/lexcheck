@@ -37,7 +37,7 @@ export function Dashboard({ stats, rows }: { stats: DashboardStats; rows: Dashbo
         </div>
 
         <div className="mt-4">
-          <div className="flex h-3 w-full overflow-hidden rounded-sm border border-border/60">
+          <div className="flex h-3 w-full overflow-hidden rounded-sm border border-border">
             {FUNNEL_SEGMENTS.map((seg) => {
               const count = stats[seg.key];
               const pct = stats.total === 0 ? 0 : (count / stats.total) * 100;
@@ -57,9 +57,9 @@ export function Dashboard({ stats, rows }: { stats: DashboardStats; rows: Dashbo
         </div>
       </div>
 
-      <div className="mt-6 min-h-0 flex-1 overflow-y-auto rounded-sm border border-border/60">
+      <div className="mt-6 min-h-0 flex-1 overflow-y-auto rounded-sm border border-border">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-border/60 bg-muted/30 text-xs text-muted-foreground">
+          <thead className="border-b border-border bg-muted/30 text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">企业名称</th>
               <th className="px-3 py-2 font-medium">电话号码</th>
@@ -78,7 +78,7 @@ export function Dashboard({ stats, rows }: { stats: DashboardStats; rows: Dashbo
               </tr>
             ) : (
               rows.map((row) => (
-                <tr key={row.token} className="border-b border-border/40 last:border-0">
+                <tr key={row.token} className="border-b border-border last:border-0">
                   <td className="px-3 py-2">
                     <Link
                       href={`/lawyer/checkups/lexcheck?view=report&token=${encodeURIComponent(row.token)}`}

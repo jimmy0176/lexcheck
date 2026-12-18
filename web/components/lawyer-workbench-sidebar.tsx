@@ -27,12 +27,14 @@ export function LawyerWorkbenchSidebar({
 
   return (
     <WorkspaceSidePanel className={className}>
-      <WorkspaceSidePanelSection>
-        <Link
-          href="/"
-          className="font-heading text-3xl font-semibold leading-none tracking-[0.06em] text-white transition-opacity hover:opacity-80"
-        >
-          HE Partners
+      <WorkspaceSidePanelSection className="!border-0">
+        <Link href="/" className="flex items-center gap-3 transition-opacity hover:opacity-80">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/mark-1n-3d-v2.png" alt="1+N" className="h-11 w-auto shrink-0" />
+          <span className="flex flex-col leading-tight">
+            <span className="text-lg font-semibold tracking-wide text-sidebar-foreground">1+N</span>
+            <span className="text-xs tracking-[0.2em] text-muted-foreground">法律顾问赋能</span>
+          </span>
         </Link>
       </WorkspaceSidePanelSection>
 
@@ -52,7 +54,7 @@ export function LawyerWorkbenchSidebar({
               后台管理
             </Link>
           ) : null}
-          <div className="px-3 pt-1 text-xs text-white/35">{versionLabel}</div>
+          <div className="px-3 pt-1 text-xs text-muted-foreground/70">{versionLabel}</div>
         </div>
       </WorkspaceSidePanelSection>
     </WorkspaceSidePanel>

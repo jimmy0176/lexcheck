@@ -69,7 +69,7 @@ export function LawyerWorkbenchNav({ groups }: { groups: LawyerWorkbenchNavGroup
   }
 
   return (
-    <nav className="space-y-1">
+    <nav className="space-y-0.5">
       {groups.map((group) => {
         if (group.children.length === 0) {
           return (
@@ -83,15 +83,15 @@ export function LawyerWorkbenchNav({ groups }: { groups: LawyerWorkbenchNavGroup
         return (
           <div
             key={group.key}
-            className={`rounded-md transition-colors ${isOpen ? "bg-sidebar-accent/25" : ""}`}
+            className={`rounded-md transition-colors ${isOpen ? "bg-sidebar-accent/60" : ""}`}
           >
             <button
               type="button"
               onClick={() => toggle(group.key)}
-              className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-base transition-colors ${
+              className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-base transition-colors ${
                 isOpen
-                  ? "text-white"
-                  : "text-white/60 hover:bg-sidebar-accent hover:text-white"
+                  ? "font-medium text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               }`}
             >
               <span>{group.label}</span>
@@ -100,7 +100,7 @@ export function LawyerWorkbenchNav({ groups }: { groups: LawyerWorkbenchNavGroup
               />
             </button>
             {isOpen ? (
-              <div className="space-y-1 px-2 pb-2">
+              <div className="space-y-0.5 px-2 pb-1.5">
                 {group.children.map((child) => (
                   <Link key={child.key} href={child.href} className={childItemCls(child.active)}>
                     {child.label}

@@ -176,7 +176,7 @@ export default async function LawyerLexcheckPage({
               </Card>
             )}
 
-            <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[333px_275px_minmax(0,1fr)]">
+            <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[233px_275px_minmax(0,1fr)]">
               <div className="min-h-0">
                 <LawyerWorkbenchSidebar groups={ddReportNavGroups} isAdmin={lawyer.isAdmin} className="rounded-xl" />
               </div>

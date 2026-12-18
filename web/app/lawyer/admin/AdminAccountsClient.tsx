@@ -488,7 +488,7 @@ export function AdminAccountsClient({
             <input
               value={settings.smtpFromName}
               onChange={(e) => setSettings((s) => ({ ...s, smtpFromName: e.target.value }))}
-              placeholder="HE Partners"
+              placeholder="1+N 法律顾问赋能"
               className={inputCls}
             />
           </label>

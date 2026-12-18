@@ -21,7 +21,7 @@ const NAV_ITEMS = LEXCHECK_NAV_ITEMS as Array<{ view: View; label: string }>;
 export default async function LawyerLexcheckPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ view?: string; token?: string }>;
+  searchParams?: Promise<{ view?: string; token?: string; tab?: string }>;
 }) {
   const lawyer = await requireLawyerPage();
   const resolved = searchParams ? await searchParams : undefined;
@@ -207,7 +207,7 @@ export default async function LawyerLexcheckPage({
         )}
 
         {!dbError && (
-          <div className="grid min-h-0 flex-1 gap-0 xl:grid-cols-[333px_minmax(0,1fr)]">
+          <div className="grid min-h-0 flex-1 gap-0 xl:grid-cols-[233px_minmax(0,1fr)]">
             <div className="min-h-0">
               <LawyerWorkbenchSidebar
                 groups={navGroups}
@@ -228,7 +228,7 @@ export default async function LawyerLexcheckPage({
                     <div className="p-4 text-sm text-muted-foreground">暂无数据。</div>
                   )
                 ) : view === "questionnaire-config" ? (
-                  <QuestionnaireConfigPanel />
+                  <QuestionnaireConfigPanel initialTab={resolved?.tab === "proxy" ? "proxy" : undefined} />
                 ) : view === "llm-settings" ? (
                   <LlmSettingsPanel />
                 ) : view === "help" ? (

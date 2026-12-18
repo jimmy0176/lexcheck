@@ -77,12 +77,15 @@ export function QuestionnaireClient({
   defaultCompanyName = "",
   defaultContactName = "",
   defaultContactPhone = "",
+  proxyBackHref,
 }: {
   token: string;
   /** 客户账号资料里的公司名/姓名/电话，问卷草稿对应字段为空时用作默认值 */
   defaultCompanyName?: string;
   defaultContactName?: string;
   defaultContactPhone?: string;
+  /** 律师代填时的返回地址；有值即表示当前是律师在替客户填写 */
+  proxyBackHref?: string;
 }) {
   const [config, setConfig] = useState<QuestionnaireConfig | null>(null);
   const [companyName, setCompanyName] = useState("");
@@ -377,7 +380,16 @@ export function QuestionnaireClient({
 
         <div className="flex items-start justify-between gap-6">
           <div>
-            <div className="text-sm text-muted-foreground">客户问卷</div>
+            {proxyBackHref ? (
+              <div className="flex items-center gap-3 text-sm">
+                <a href={proxyBackHref} className="text-primary underline underline-offset-4">
+                  ← 返回问卷代填
+                </a>
+                <Badge variant="secondary">律师代填中</Badge>
+              </div>
+            ) : (
+              <div className="text-sm text-muted-foreground">客户问卷</div>
+            )}
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">
               {config.title}
             </h1>

@@ -44,9 +44,9 @@ export function ReportQuestionnairePicker({ rows }: { rows: DashboardRow[] }) {
         </label>
       </div>
 
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto rounded-sm border border-border/60">
+      <div className="mt-3 min-h-0 flex-1 overflow-y-auto rounded-sm border border-border">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-border/60 bg-muted/30 text-xs text-muted-foreground">
+          <thead className="border-b border-border bg-muted/30 text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">企业名称</th>
               <th className="px-3 py-2 font-medium">联系人</th>
@@ -64,7 +64,7 @@ export function ReportQuestionnairePicker({ rows }: { rows: DashboardRow[] }) {
               </tr>
             ) : (
               filteredRows.map((row) => (
-                <tr key={row.token} className="border-b border-border/40 last:border-0">
+                <tr key={row.token} className="border-b border-border last:border-0">
                   <td className="px-3 py-2">
                     <Link
                       href={`/lawyer/checkups/lexcheck?view=report&token=${encodeURIComponent(row.token)}`}

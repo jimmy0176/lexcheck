@@ -15,12 +15,16 @@ export async function GET(
 ) {
   const { token } = await params;
   const user = await getSessionUser();
-  if (!user || user.role !== "client") {
+  if (!user || (user.role !== "client" && user.role !== "lawyer")) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
     const prisma = await getPrisma();
     const checkup = await prisma.checkup.findUnique({ where: { token } });
+
+    if (!checkup && user.role === "lawyer") {
+      return NextResponse.json({ error: "not_found" }, { status: 404 });
+    }
 
     if (!checkup) {
       return NextResponse.json({
@@ -36,7 +40,7 @@ export async function GET(
       });
     }
 
-    if (checkup.clientId !== user.id) {
+    if (user.role === "client" && checkup.clientId !== user.id) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     }
 
@@ -76,7 +80,7 @@ export async function PATCH(
 ) {
   const { token } = await params;
   const user = await getSessionUser();
-  if (!user || user.role !== "client") {
+  if (!user || (user.role !== "client" && user.role !== "lawyer")) {
     return NextResponse.json({ ok: false, message: "unauthorized" }, { status: 401 });
   }
   const body = (await req.json()) as {
@@ -94,7 +98,11 @@ export async function PATCH(
   try {
     const prisma = await getPrisma();
     const existing = await prisma.checkup.findUnique({ where: { token } });
-    if (existing && existing.clientId !== user.id) {
+    if (user.role === "lawyer" && !existing) {
+      // 律师只能编辑已存在的问卷（由"问卷代填"创建），不能凭空新建
+      return NextResponse.json({ ok: false, message: "not_found" }, { status: 404 });
+    }
+    if (user.role === "client" && existing && existing.clientId !== user.id) {
       return NextResponse.json({ ok: false, message: "forbidden" }, { status: 403 });
     }
     const checkup = await prisma.checkup.upsert({
