@@ -1,5 +1,6 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from "docx";
 import { markdownToDocxChildren } from "@/lib/quick-exam-markdown-docx";
+import { buildBrandReportDocument } from "@/lib/report-docx-brand";
 import { markdownToFormalDocxChildren } from "@/lib/report-docx-formal-body";
 import { DEFAULT_REPORT_LAYOUT, REPORT_FIRM_NAME, type ReportLayoutId } from "@/lib/report-layouts";
 
@@ -267,8 +268,15 @@ export function fixGfmTablesForDocx(md: string): string {
  */
 export async function buildReportDocxDocument(
   text: string,
-  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId } = {}
+  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId; issuerName?: string | null } = {}
 ) {
+  if ((opts.layout ?? DEFAULT_REPORT_LAYOUT) === "brand") {
+    return buildBrandReportDocument(fixGfmTablesForDocx(text), {
+      companyName: opts.companyName?.trim() || "（未填写公司名称）",
+      issueDate: opts.issueDate ?? new Date(),
+      issuerName: opts.issuerName,
+    });
+  }
   const { Document, Footer, PageNumber, Paragraph, TextRun, AlignmentType } = await import("docx");
   const layout = opts.layout ?? DEFAULT_REPORT_LAYOUT;
   const formal = layout !== "classic";
@@ -341,7 +349,7 @@ export async function buildReportDocxDocument(
 /** 服务端生成 docx 二进制，用于邮件附件等不经过浏览器的场景。 */
 export async function buildReportDocxBuffer(
   text: string,
-  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId } = {}
+  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId; issuerName?: string | null } = {}
 ): Promise<Buffer> {
   const { Packer } = await import("docx");
   const doc = await buildReportDocxDocument(text, opts);
