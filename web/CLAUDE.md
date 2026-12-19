@@ -361,6 +361,8 @@ shouldUseSyncPipeline() 判断
 
 **报告头部（`generateCheckupReport()` 里的 `headerLines`，三种模式共用，代码固定拼接，不经过大模型改写）：** 一级标题"{委托方}法律体检报告"（居中），下接报告编号、报告日期、体检对象、统一社会信用代码、企业类型、所属行业六行。报告编号由 `buildReportNo(token, issueDate)` 纯前端派生（`LX-{年月日}-{token 哈希取模三位数字}`），同一份体检每次生成都得到相同编号，不需要额外的序号表。统一社会信用代码/企业类型/所属行业来自 `getHeaderCompanyInfo()`——单独一次轻量 LLM 调用（`temperature: 0`），只从三方报告原文里提取这三个结构化短字段，与高级模式主调用的"综合分析报告正文"职责分开；结果缓存在 `CheckupAttachment.parsedSummaryJson.headerFields`，避免每次生成都重新调用。没有三方报告、未启用三方报告或提取失败时，对应字段显示"未提供"。**这六行的粗体标签冒号必须写在闭合 `**` 外面**（`**报告编号**：值`，不能写成 `**报告编号：**值`）——CommonMark 强调分隔符的 flanking 规则下，闭合 `**` 前一个字符是标点（冒号）、后一个字符又紧跟非空白内容时，不构成有效右侧定界符，整行会被解析成纯文本、字面显示 `**`（真实出现过的 bug，`**问题依据：**\n正文` 这类后面紧跟换行的用法不受影响，只有"标签+冒号+值在同一行、值前没有换行或空格"这种模式会触发）。
 
+**模版设置（2026-12 起，替代原来拼装/融合/高级三个标签页）：** 三种模式对外改称「大模型参与度」低（concat）/ 中（fusion）/ 高（advanced），名称与一句话说明在 `lib/checkup-report-templates.ts` 的 `REPORT_MODE_META`。AI配置页现为四个标签：模版设置 / 三方报告提取 / 免责声明 / 版式设计。一个模版 = 参与度 + 提示词正文 + 可选模型来源（`llmSource`，原报告制作页的模型下拉框移到这里）；没有"只读默认版"，「新建模版」按所选参与度预填默认内容，切换参与度时若正文未改动则自动换成新参与度的默认内容。库沿用 `lexcheck:checkup-report:saved-prompts:v1`（模式由 sectionKey 推出，三方报告/免责声明条目共用同一个库、互不影响），当前启用的模版 id 存 `lexcheck:checkup-report:active-template:v1`（全局，不再按 token）。`ensureTemplatesSeeded()` 首次使用时把旧版"已启用的自定义文案"迁移成模版并为每个参与度补一份默认模版，只执行一次。报告制作页去掉了模式/模型下拉框，改为「AI配置」按钮（显示当前参与度与模版名），点开是全屏浮层里嵌同一个 `PromptConfigPanel`（传 `onBack` 显示返回箭头），不跳页，以免丢失未保存的报告编辑；生成时用 `resolveActiveTemplate()`，没有可用模版则退回中参与度内置默认版。注意：模版是用户副本，之后更新代码里的默认版不会自动同步到已有模版，也不再受 `CHECKUP_REPORT_PROMPT_VERSION` 影响（该版本号现在只管三方报告提取/免责声明的 per-token 内容）。
+
 **存储位置：** localStorage，键名同尽调报告那套，仍是 `lexcheck:dd-segment:{token}:{sectionKey}:prompt`（不再有 `:output` 这个键——五个标签页均已合并为单栏文本框），按 token 隔离；律师自建的模版库存 `lexcheck:checkup-report:saved-prompts:v1`（每条含 sectionKey，五个标签共用同一个库、按 sectionKey 过滤）。
 
 **版本机制：** `CHECKUP_REPORT_PROMPT_VERSION`（当前 `"v7"`）控制五个标签统一强制刷新；改了任意一个 `CHECKUP_REPORT_PROMPT_DEFAULTS` 的默认版文案后，把这个常量改成下一个版本号即可让所有 token 的 localStorage 用新默认覆盖旧值——**注意这是五个标签共用一个版本号，一旦触发会把所有 token 下这五个标签已经"启用"的内容（包括律师自己编辑并启用过的自定义正文）一并覆盖回新默认版，不是只刷新改动的那一个标签**，改动前需要评估是否有律师已经在生产环境自定义并启用过其他标签的内容。
@@ -378,6 +380,10 @@ shouldUseSyncPipeline() 判断
 **版式**（`lib/report-layouts.ts`）：`classic`（深蓝封面 + 原有 Arial 正文，默认）、`navy`（深蓝封面 + 公文式正文）、`orange`（白底棕橙竖线封面 + 公文式正文）。版式只影响 Word 导出和邮件附件，页边距三者一致；按律师账号存 `User.reportLayout`，接口 `/api/lawyer/me/report-layout`，页面在「AI配置 → 版式设计」。公文式正文在 `lib/report-docx-formal-body.ts`。缩略图 `public/assets/layout-*.png` 是用虚构公司导出后截图生成的，改版式后需重新生成（不要用真实客户数据）。各版式封面落款统一为 `REPORT_FIRM_NAME`。
 
 **融合模式结构**（生成页默认模式）：抬头为委托方 / 出具单位、出具日期 / 总分；模块按实际出现顺序连续编号，正文为「加粗结论 → ### 风险分析： → ### 建议：」，大模型按 `{conclusion, risk, advice}` 返回，缺失部分用问卷预设文案补齐（`buildNarrativeModulesMarkdown()`）。拼装和高级模式仍用原六行抬头。下文与此冲突的旧描述以本节为准。
+
+**章节不再跳过（2026-12）：** `assembleSection()` 对无风险章节也返回模块（`riskItems` 为空，正文固定为 `NO_RISK_MODULE_TEXT`"本章节不涉及风险事项。"），章节编号与问卷章节一一对应；无风险模块不交给大模型（融合模式 `moduleBodies` 下标只按有风险模块编），`moduleCount` 只统计有风险的。上文"无风险模块直接跳过"的旧描述以此为准。
+
+**1+N 手册风版式细节（`lib/report-docx-brand.ts`）：** 正文/目录/委托方信息页/打分统一四号字，段间距 = 行距（段后 0）；模块序号与模块名均为橙色；章节标题下橙色横线与标题文字等宽；目录页大号数字是真实页码——每章标题处放书签（`bookmarked()` 手动给唯一 id，docx 自带 Bookmark 的 id 永远是 1），目录用 `PAGEREF` 域，缓存值由 `estimateSectionPages()` 按字数估算，Word 里全选后 F9 更新域即得精确页码。
 
 **提示词默认版更新方式**：只改某一个标签的默认版时，把旧原文加进 `LEGACY_PROMPT_DEFAULTS`，不要升 `CHECKUP_REPORT_PROMPT_VERSION`。
 

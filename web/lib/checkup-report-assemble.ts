@@ -138,7 +138,10 @@ function computeSectionScore(
   return { score, riskItems };
 }
 
-/** 单个章节拼装为一个报告模块；本节所有题目均满分（无风险项）时返回 null，整节跳过。 */
+/** 本章节无风险项时正文使用的固定一句话（章节不跳过，保持章节编号与问卷章节一一对应）。 */
+export const NO_RISK_MODULE_TEXT = "本章节不涉及风险事项。";
+
+/** 单个章节拼装为一个报告模块；本节所有题目均满分（无风险项）时 riskItems 为空，正文为固定的"不涉及"一句话。 */
 export function assembleSection(
   section: QuestionnaireSection,
   answers: Answers,
@@ -147,7 +150,6 @@ export function assembleSection(
   if (typeof section.maxScore !== "number") return null;
 
   const { score, riskItems } = computeSectionScore(section, answers);
-  if (riskItems.length === 0) return null;
 
   const maxScore = section.maxScore;
   const ratio = maxScore > 0 ? score / maxScore : 1;
@@ -161,7 +163,9 @@ export function assembleSection(
     .map((item, i) => `${i + 1}. **${item.question}**：${item.adviceText}`)
     .join("\n");
   const bodyMarkdown =
-    adviceItems.length > 0
+    riskItems.length === 0
+      ? NO_RISK_MODULE_TEXT
+      : adviceItems.length > 0
       ? `风险分析：\n${riskLines}\n\n建议：\n${adviceLines}`
       : `风险分析：\n${riskLines}`;
 
@@ -192,7 +196,7 @@ export function computeTotalScore(
   return { score, maxScore, ratio, healthLabel: computeHealthLabel(ratio, thresholds) };
 }
 
-/** 按问卷章节原有顺序拼装全部模块；无风险的章节自动跳过。 */
+/** 按问卷章节原有顺序拼装全部模块；无风险的章节也保留（riskItems 为空），不再跳过。 */
 export function assembleAllModules(
   config: QuestionnaireConfig,
   answers: Answers,
@@ -242,9 +246,18 @@ export function buildNarrativeModulesMarkdown(
   narratives: Record<string, ModuleNarrative>
 ): { markdown: string; anyFallback: boolean } {
   let anyFallback = false;
+  // 大模型只收到有风险的模块，返回的 moduleBodies 下标按"有风险模块"的顺序编；章节编号则按全部章节
+  let riskIdx = 0;
   const markdown = modules
     .map((m, i) => {
-      const ai = narratives[String(i)] ?? {};
+      const title0 = m.title.replace(/^\s*[一二三四五六七八九十\d]+\s*[、.．]\s*/, "").replace(/模块\s*$/, "");
+      if (m.riskItems.length === 0) {
+        return [
+          `## ${cnOrdinal(i + 1)}、${title0}模块　优先级：${m.priority}（${m.score}/${m.maxScore} 分）`,
+          NO_RISK_MODULE_TEXT,
+        ].join("\n\n");
+      }
+      const ai = narratives[String(riskIdx++)] ?? {};
       const conclusion = (ai.conclusion ?? "").replace(/\*\*/g, "").replace(/\s*\n\s*/g, "").trim();
       let risk = cleanNarrative(ai.risk ?? "");
       let advice = cleanNarrative(ai.advice ?? "");

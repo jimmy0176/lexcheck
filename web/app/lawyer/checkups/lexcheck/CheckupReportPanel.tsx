@@ -2,12 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Settings2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  CHECKUP_REPORT_CONCAT_SECTION_KEY,
-  CHECKUP_REPORT_FUSION_SECTION_KEY,
-  CHECKUP_REPORT_ADVANCED_SECTION_KEY,
   CHECKUP_REPORT_THIRDPARTY_SECTION_KEY,
   CHECKUP_REPORT_DISCLAIMER_SECTION_KEY,
   CHECKUP_REPORT_PROMPT_DEFAULTS,
@@ -16,6 +13,13 @@ import {
 } from "@/lib/dd-segment-default-templates";
 import { DEFAULT_PRIORITY_THRESHOLDS, PRIORITY_THRESHOLDS_STORAGE_KEY } from "@/lib/checkup-report-assemble";
 import type { Answers, QuestionnaireSection } from "@/lib/questionnaire-types";
+import {
+  REPORT_MODE_META,
+  ensureTemplatesSeeded,
+  resolveActiveTemplate,
+  type ResolvedTemplate,
+} from "@/lib/checkup-report-templates";
+import { PromptConfigPanel } from "./PromptConfigPanel";
 import { QuestionnaireCompactText } from "./QuestionnaireCompactText";
 import { CheckupReportHistoryPanel } from "./CheckupReportHistoryPanel";
 import { downloadQuickExamDocx, downloadQuickExamMarkdown } from "./export-quick-exam-report";
@@ -141,12 +145,6 @@ function readOrSeedCheckupPrompt(token: string, sectionKey: string): string {
   return fallback;
 }
 
-function reportModeSectionKey(mode: "concat" | "fusion" | "advanced"): string {
-  if (mode === "concat") return CHECKUP_REPORT_CONCAT_SECTION_KEY;
-  if (mode === "advanced") return CHECKUP_REPORT_ADVANCED_SECTION_KEY;
-  return CHECKUP_REPORT_FUSION_SECTION_KEY;
-}
-
 function readPriorityThresholds() {
   if (typeof window === "undefined") return DEFAULT_PRIORITY_THRESHOLDS;
   try {
@@ -218,9 +216,9 @@ export function CheckupReportPanel({
   const [msg, setMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"questionnaire" | "report" | "history">("report");
   const [qDetailMode, setQDetailMode] = useState<"risk-only" | "all">("risk-only");
-  const [reportMode, setReportMode] = useState<"concat" | "fusion" | "advanced">("fusion");
-  const [llmSource, setLlmSource] = useState("");
-  const [llmProfiles, setLlmProfiles] = useState<Array<{ source: string; model: string }>>([]);
+  // 生成模式、提示词、模型来源都来自"AI配置 → 模版设置"里当前启用的模版；挂载后（以及关闭 AI配置 弹窗时）再读 localStorage
+  const [activeTpl, setActiveTpl] = useState<ResolvedTemplate | null>(null);
+  const [aiConfigOpen, setAiConfigOpen] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
   const [reportText, setReportText] = useState(initialFinalReport?.reportText ?? "");
   const [editMode, setEditMode] = useState(false);
@@ -294,15 +292,14 @@ export function CheckupReportPanel({
   }, [genBusy, runDetail.endedAt]);
 
   useEffect(() => {
-    fetch("/api/lawyer/llm/profiles")
-      .then((res) => res.json())
-      .then((json: { profiles?: Array<{ source: string; model: string }> }) => {
-        setLlmProfiles(json.profiles ?? []);
-      })
-      .catch(() => {
-        // 忽略：拿不到列表时退回"自动"选项，不影响生成
-      });
-  }, []);
+    ensureTemplatesSeeded(token);
+    setActiveTpl(resolveActiveTemplate());
+  }, [token]);
+
+  function closeAiConfig() {
+    setAiConfigOpen(false);
+    setActiveTpl(resolveActiveTemplate());
+  }
 
   const genAbortRef = useRef<AbortController | null>(null);
 
@@ -311,6 +308,10 @@ export function CheckupReportPanel({
   }
 
   async function generateReport() {
+    // 以生成时刻启用的模版为准（刚在 AI配置 里改完也能立即生效）
+    const tpl = resolveActiveTemplate();
+    setActiveTpl(tpl);
+    const reportMode = tpl.mode;
     const controller = new AbortController();
     genAbortRef.current = controller;
     setErr(null);
@@ -333,7 +334,7 @@ export function CheckupReportPanel({
       ...(lateStageLabel ? [window.setTimeout(() => setGenStage(lateStageLabel), 1800)] : []),
     ];
     try {
-      const promptMd = readOrSeedCheckupPrompt(token, reportModeSectionKey(reportMode));
+      const promptMd = tpl.text;
       const thirdPartyPromptMd = readOrSeedCheckupPrompt(token, CHECKUP_REPORT_THIRDPARTY_SECTION_KEY);
       const disclaimerText = readOrSeedCheckupPrompt(token, CHECKUP_REPORT_DISCLAIMER_SECTION_KEY);
 
@@ -347,7 +348,7 @@ export function CheckupReportPanel({
           disclaimerText,
           thresholds: readPriorityThresholds(),
           mode: reportMode,
-          llmSource: llmSource || undefined,
+          llmSource: tpl.llmSource || undefined,
         }),
       });
       const json = (await res.json()) as {
@@ -933,37 +934,23 @@ export function CheckupReportPanel({
                     >
                       发送客户邮箱
                     </Button>
-                    <select
-                      value={reportMode}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 max-w-[260px] gap-1.5 text-sm"
                       disabled={genBusy || Boolean(finalizedAt)}
-                      onChange={(e) =>
-                        setReportMode(
-                          e.target.value === "concat"
-                            ? "concat"
-                            : e.target.value === "advanced"
-                              ? "advanced"
-                              : "fusion"
-                        )
-                      }
-                      className="h-9 rounded-sm border border-border bg-transparent px-2 text-sm text-muted-foreground"
+                      title="打开 AI配置，选择生成模版、参与度与模型"
+                      onClick={() => setAiConfigOpen(true)}
                     >
-                      <option value="fusion">融合模式</option>
-                      <option value="concat">拼装模式</option>
-                      <option value="advanced">高级模式</option>
-                    </select>
-                    <select
-                      value={llmSource}
-                      disabled={genBusy || Boolean(finalizedAt)}
-                      onChange={(e) => setLlmSource(e.target.value)}
-                      className="h-9 rounded-sm border border-border bg-transparent px-2 text-sm text-muted-foreground"
-                    >
-                      <option value="">模型选择（自动）</option>
-                      {llmProfiles.map((p) => (
-                        <option key={p.source} value={p.source}>
-                          {p.model}-{p.source === "own" ? "自用" : p.source === "shared" ? "共用" : "共用备用"}
-                        </option>
-                      ))}
-                    </select>
+                      <Settings2 className="h-4 w-4 shrink-0" />
+                      <span className="truncate">
+                        AI配置
+                        {activeTpl
+                          ? `：${REPORT_MODE_META[activeTpl.mode].level}参与度${activeTpl.template ? ` · ${activeTpl.template.name}` : ""}`
+                          : ""}
+                      </span>
+                    </Button>
                     <Button
                       type="button"
                       size="default"
@@ -1023,6 +1010,11 @@ export function CheckupReportPanel({
           </div>
         </div>
       </div>
+      {aiConfigOpen ? (
+        <div className="fixed inset-0 z-50 bg-background" role="dialog" aria-modal="true" aria-label="AI配置">
+          <PromptConfigPanel token={token} companyName={companyName} onBack={closeAiConfig} />
+        </div>
+      ) : null}
     </div>
   );
 }

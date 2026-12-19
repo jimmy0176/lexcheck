@@ -328,6 +328,8 @@ export async function generateCheckupReport(opts: {
   const answers = (checkup.answersJson ?? {}) as Answers;
 
   const modules = assembleAllModules(config, answers, thresholds);
+  // 无风险章节也会出现在报告里（正文一句"不涉及"），但不交给大模型改写，模块数统计也只算有风险的
+  const riskModules = modules.filter((m) => m.riskItems.length > 0);
   const freeformAnswers = extractFreeformAnswers(config, answers);
 
   const companyName = checkup.companyName?.trim() || "（未填写公司名称）";
@@ -396,7 +398,7 @@ export async function generateCheckupReport(opts: {
       "",
       disclaimerText,
     ].join("\n");
-    return { reportText, moduleCount: modules.length, usedAi: false, degraded: false };
+    return { reportText, moduleCount: riskModules.length, usedAi: false, degraded: false };
   };
 
   if (profiles.length === 0) {
@@ -476,12 +478,12 @@ export async function generateCheckupReport(opts: {
     await prisma.quickExamReportJob.create({
       data: { checkupId: checkup.id, status: "success", mode: "assembled_advanced", progressJson: {}, reportText },
     });
-    return { reportText, moduleCount: modules.length, usedAi: true, degraded };
+    return { reportText, moduleCount: riskModules.length, usedAi: true, degraded };
   }
 
   const sectionKey = mode === "fusion" ? CHECKUP_REPORT_FUSION_SECTION_KEY : CHECKUP_REPORT_CONCAT_SECTION_KEY;
   const factsPayload = {
-    modules: modules.map((m) => ({
+    modules: riskModules.map((m) => ({
       title: m.title,
       score: m.score,
       maxScore: m.maxScore,
@@ -590,5 +592,5 @@ export async function generateCheckupReport(opts: {
     },
   });
 
-  return { reportText, moduleCount: modules.length, usedAi: true, degraded };
+  return { reportText, moduleCount: riskModules.length, usedAi: true, degraded };
 }

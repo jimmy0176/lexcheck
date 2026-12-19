@@ -166,11 +166,11 @@ export function CheckupReportHistoryPanel({
               <div className="truncate text-muted-foreground">
                 {new Date(job.createdAt).toLocaleString()} ·{" "}
                 {job.mode === "assembled_fusion"
-                  ? "融合"
+                  ? "中参与度"
                   : job.mode === "assembled_concat" || job.mode === "assembled"
-                    ? "拼装"
+                    ? "低参与度"
                     : job.mode === "assembled_advanced"
-                      ? "高级"
+                      ? "高参与度"
                       : job.mode === "assembled_no_ai"
                         ? "无 AI"
                         : job.mode === "sync_full"

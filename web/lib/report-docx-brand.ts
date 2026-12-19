@@ -2,6 +2,8 @@ import type { Content, List, ListItem, Paragraph as MdParagraph, PhrasingContent
 import {
   AlignmentType,
   BorderStyle,
+  BookmarkEnd,
+  BookmarkStart,
   Document,
   Footer,
   Header,
@@ -10,6 +12,7 @@ import {
   HorizontalPositionRelativeFrom,
   PageNumber,
   Paragraph,
+  SimpleField,
   Table,
   TableCell,
   TableRow,
@@ -40,11 +43,28 @@ const GRAY = "8C8C8C";
 const FONT = { ascii: "DengXian", hAnsi: "DengXian", eastAsia: "等线", cs: "DengXian" };
 const BODY_INDENT = 1700; // 正文左缩进（摘要、三方背景、各模块统一），对应手册里正文栏靠右的版心
 const ISSUER_COLOR = "ED7742";
+const BODY_SIZE = 28; // 四号（14pt），目录/委托方信息/打分等也统一使用
+const TEXT_WIDTH = 11906 - 1202 * 2; // 正文节可用宽度（twips）
 
 export type ReportIssuer = { name: string; phone: string };
 const ASSET_DIR = "/assets/report-brand";
 
 type Block = DocxParagraph | DocxTable;
+
+/**
+ * 给一段文字加书签（目录页码用 PAGEREF 引用）。docx 库自带的 Bookmark 每个实例都用同一个 id（1），
+ * 多个书签 id 重复时 Word 可能认错范围，所以这里手动给唯一 id；书签名形如 sec_3，id 取其序号 + 1。
+ */
+function bookmarked(name: string, run: TextRun): TextRun[] {
+  const id = Number(name.replace(/\D/g, "")) + 1;
+  return [new BookmarkStart(name, id), run, new BookmarkEnd(id)] as unknown as TextRun[];
+}
+
+/** 读 PNG 头里的宽高（大端，偏移 16/20）。 */
+function pngSize(data: Uint8Array): { width: number; height: number } {
+  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return { width: dv.getUint32(16), height: dv.getUint32(20) };
+}
 
 async function loadAsset(name: string): Promise<Uint8Array | null> {
   try {
@@ -152,8 +172,9 @@ async function renderBlocks(blocks: Content[], indent: number): Promise<Block[]>
       out.push(
         new Paragraph({
           style: "BrandBody",
-          spacing: { before: 0, after: 0, line: 560, lineRule: "exact" },
+          spacing: { before: 280, after: 0, line: 560, lineRule: "exact" },
           indent: { left: indent },
+          keepNext: true,
           children: [new TextRun({ text, bold: true, color: ORANGE })],
         })
       );
@@ -168,32 +189,43 @@ async function renderBlocks(blocks: Content[], indent: number): Promise<Block[]>
 
 /* -------------------- 各页面 -------------------- */
 
-async function sectionTitleBlocks(title: string, style: "right" | "bar"): Promise<Block[]> {
+/** 估算一段文字在给定字号下的排版宽度（twips）：全角字符一个字号宽，半角约 0.55 个字号宽。 */
+function textWidthTwips(text: string, halfPoints: number): number {
+  const em = halfPoints * 10; // 1 磅 = 20 twips，字号单位是半磅
+  let w = 0;
+  for (const ch of text) w += /[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]/.test(ch) ? em : em * 0.55;
+  return Math.round(w);
+}
+
+async function sectionTitleBlocks(title: string, style: "right" | "bar", bookmark: string): Promise<Block[]> {
+  const mark = (run: TextRun) => bookmarked(bookmark, run);
   if (style === "right") {
     // 手册第 7 页：大标题居右，上方留出大片空白
     return [
       new Paragraph({
         alignment: AlignmentType.RIGHT,
         spacing: { before: 4800, after: 1500 },
-        children: [new TextRun({ text: title, size: 52, color: "1A1A1A", characterSpacing: 40 })],
+        children: mark(new TextRun({ text: title, size: 52, color: "1A1A1A", characterSpacing: 40 })),
       }),
     ];
   }
+  // 橙色短横线与标题文字等宽：右缩进 = 版心宽度 − 标题宽度
+  const barWidth = Math.min(TEXT_WIDTH, textWidthTwips(title, 48));
   return [
     new Paragraph({
       spacing: { before: 1500, after: 200 },
-      children: [new TextRun({ text: title, size: 48, color: "1A1A1A" })],
+      children: mark(new TextRun({ text: title, size: 48, color: "1A1A1A" })),
     }),
     new Paragraph({
       spacing: { before: 0, after: 500 },
       border: { top: { style: BorderStyle.SINGLE, size: 36, color: ORANGE, space: 1 } },
-      indent: { right: 9200 },
+      indent: { right: TEXT_WIDTH - barWidth },
       children: [new TextRun({ text: " ", size: 4 })],
     }),
   ];
 }
 
-async function moduleBlocks(section: Section, seq: number): Promise<Block[]> {
+async function moduleBlocks(section: Section, seq: number, bookmark: string, numArt: Uint8Array | null): Promise<Block[]> {
   const m = MODULE_TITLE.exec(section.title);
   const name = m?.[1]?.trim() || section.title;
   const meta = m?.[2]?.trim();
@@ -209,12 +241,28 @@ async function moduleBlocks(section: Section, seq: number): Promise<Block[]> {
     rest.splice(firstIdx, 1);
   }
 
+  // 手册章节页的"01～08"是定制的窄体大数字，右下角与标题首字交错。素材图（num-01..08.png，取自手册）把
+  // 数字和标题首字做成一张图，交错效果已在图里；标题其余的字用正常文字紧接在后，基线与图片底部对齐。
+  // Word 对"负字距空格把文字拉回图片内部"这类做法不生效，所以不用字距去叠。
+  const art = numArt ? pngSize(numArt) : null;
+  const numRuns: Array<TextRun | ImageRun> = art
+    ? (() => {
+        const h = Math.round(82 * (art.height / 336)); // 数字本身高 ≈82px（≈61pt），图片多出的是底部留白
+        const w = Math.round((h * art.width) / art.height);
+        return bookmarked(
+          bookmark,
+          new ImageRun({ type: "png", data: numArt!, transformation: { width: w, height: h } }) as unknown as TextRun
+        );
+      })()
+    : bookmarked(bookmark, new TextRun({ text: numText, bold: true, color: ORANGE, size: 132, font: { name: "Arial" } }));
+  const titleFont = { ascii: "DengXian Light", hAnsi: "DengXian Light", eastAsia: "等线 Light", cs: "DengXian Light" };
+  const titleText = art ? Array.from(name).slice(1).join("") : name;
   const out: Block[] = [
     new Paragraph({
       spacing: { before: 600, after: 60 },
       children: [
-        new TextRun({ text: numText, bold: true, color: ORANGE, size: 132, font: { name: "Arial" } }),
-        new TextRun({ text: name, color: "1A1A1A", size: 52 }),
+        ...numRuns,
+        new TextRun({ text: titleText, color: ORANGE, size: art ? 40 : 52, font: art ? titleFont : undefined, characterSpacing: art ? 30 : undefined }),
       ],
     }),
   ];
@@ -222,7 +270,7 @@ async function moduleBlocks(section: Section, seq: number): Promise<Block[]> {
     out.push(
       new Paragraph({
         spacing: { before: 0, after: 360 },
-        children: [new TextRun({ text: `优先级：${meta}`, color: GRAY, size: 20 })],
+        children: [new TextRun({ text: `优先级：${meta}`, color: GRAY, size: BODY_SIZE })],
       })
     );
   }
@@ -231,7 +279,7 @@ async function moduleBlocks(section: Section, seq: number): Promise<Block[]> {
       new Paragraph({
         style: "BrandBody",
         alignment: AlignmentType.JUSTIFIED,
-        spacing: { before: 240, after: 560, line: 560, lineRule: "exact" },
+        spacing: { before: 240, after: 280, line: 560, lineRule: "exact" },
         children: phrasingToRuns(conclusion, true, ORANGE).map((r) => r),
       })
     );
@@ -240,7 +288,11 @@ async function moduleBlocks(section: Section, seq: number): Promise<Block[]> {
   return out;
 }
 
-async function contentsPage(items: string[]): Promise<Block[]> {
+const TOC_CELL_CONTENT = Math.floor((11906 - 1202 * 2) / 3) - 400; // 单元格内可用宽度
+const TOC_BAR_WIDTH = 1150; // 橙色短横线宽度，约为两位大号数字宽度略多
+const TOC_BAR_INDENT = Math.floor((TOC_CELL_CONTENT - TOC_BAR_WIDTH) / 2);
+
+async function contentsPage(items: Array<{ label: string; bookmark: string; page: number }>): Promise<Block[]> {
   const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
   const cols = 3;
   const rows: InstanceType<typeof TableRow>[] = [];
@@ -256,18 +308,20 @@ async function contentsPage(items: string[]): Promise<Block[]> {
           margins: { top: 200, bottom: 200, left: 200, right: 200 },
           children: has
             ? [
+                // 大号数字是该章节的真实页码（PAGEREF 域，缓存值为估算页码，Word 里更新域即得精确值）；
+                // 橙色短横线只比数字略宽
                 new Paragraph({
+                  style: "BrandTocNum",
                   alignment: AlignmentType.CENTER,
                   spacing: { before: 0, after: 80 },
+                  indent: { left: TOC_BAR_INDENT, right: TOC_BAR_INDENT },
                   border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: ORANGE, space: 4 } },
-                  children: [
-                    new TextRun({ text: String(idx + 1).padStart(2, "0"), size: 84, color: "B3B3B3", font: { name: "Arial" } }),
-                  ],
+                  children: [new SimpleField(`PAGEREF ${items[idx]!.bookmark} \\h \\# "00"`, String(items[idx]!.page).padStart(2, "0"))],
                 }),
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { before: 60, after: 0 },
-                  children: [new TextRun({ text: items[idx]!, size: 20, color: INK })],
+                  children: [new TextRun({ text: items[idx]!.label, size: BODY_SIZE, color: INK })],
                 }),
               ]
             : [new Paragraph({ children: [] })],
@@ -295,7 +349,7 @@ async function infoPage(companyName: string, issueDate: string): Promise<Block[]
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before, after: 0, line: 420, lineRule: "auto" },
-      children: [new TextRun({ text: `${label}：${value}`, size: 22, color: "1A1A1A" })],
+      children: [new TextRun({ text: `${label}：${value}`, size: BODY_SIZE, color: "1A1A1A" })],
     });
   return [line("委托方", companyName, 6200), line("出具单位", REPORT_FIRM_NAME, 120), line("出具日期", issueDate, 120)];
 }
@@ -357,6 +411,36 @@ async function issuerPage(markData: Uint8Array | null, issuers: ReportIssuer[]):
   return [head, ...rows];
 }
 
+/* -------------------- 页码估算（目录里 PAGEREF 域的缓存值） -------------------- */
+
+const LINES_PER_PAGE = 24; // 版心高 ≈ 692pt，固定行距 28pt
+const CHARS_PER_LINE = 27; // 版心宽 − 正文缩进 ≈ 390pt，四号字一行约 27 个汉字
+
+function blockLines(node: Content): number {
+  if (node.type === "paragraph" || node.type === "heading") {
+    const text = phrasingToPlain((node as MdParagraph).children as PhrasingContent[]);
+    return text
+      .split("\n")
+      .filter((t) => t.trim())
+      .reduce((n, t) => n + Math.max(1, Math.ceil(t.length / CHARS_PER_LINE)), node.type === "heading" ? 0.5 : 0);
+  }
+  if (node.type === "list") {
+    return (node.children as ListItem[]).reduce(
+      (n, li) => n + (li.children as Content[]).reduce((m, c) => m + blockLines(c), 0),
+      0
+    );
+  }
+  if (node.type === "table") return (node.children?.length ?? 1) * 2;
+  return 1;
+}
+
+/** 估算一个章节占几页：标题区的固定占位 + 正文行数，每章另起一页。 */
+function estimateSectionPages(section: Section, kind: "module" | "right" | "bar"): number {
+  const head = kind === "module" ? 6 : kind === "right" ? 11 : 6;
+  const lines = head + section.blocks.reduce((n, b) => n + blockLines(b), 0);
+  return Math.max(1, Math.ceil(lines / LINES_PER_PAGE));
+}
+
 /* -------------------- 组装 -------------------- */
 
 export async function buildBrandReportDocument(
@@ -386,26 +470,34 @@ export async function buildBrandReportDocument(
     loadAsset("mark-1n-orange.png"),
   ]);
 
+  // 章节大数字素材 num-01..08.png（取自手册，与问卷八个章节一一对应）；缺失时回退为文字数字
+  const numArts = await Promise.all(Array.from({ length: 8 }, (_, i) => loadAsset(`num-${String(i + 1).padStart(2, "0")}.png`)));
+
   const d = opts.issueDate;
   const issueDate = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 
   // 每个章节单独一个 Word 节（新起一页），避免用"段前分页"格式（Word 里会显示成左侧的小黑点）
   const groups: Block[][] = [];
+  const tocItems: Array<{ label: string; bookmark: string; page: number }> = [];
   let moduleSeq = 0;
-  for (const s of sections) {
+  let nextPage = 1;
+  for (const [si2, s] of sections.entries()) {
     const g: Block[] = [];
+    const bookmark = `sec_${si2}`;
+    const kind = isModule(s.title) ? "module" : isSummary(s.title) || isThirdParty(s.title) ? "right" : "bar";
+    tocItems.push({ label: tocLabel(s.title), bookmark, page: nextPage });
+    nextPage += estimateSectionPages(s, kind);
     if (isModule(s.title)) {
       moduleSeq += 1;
-      g.push(...(await moduleBlocks(s, moduleSeq)));
+      g.push(...(await moduleBlocks(s, moduleSeq, bookmark, moduleSeq <= 8 ? numArts[moduleSeq - 1] ?? null : null)));
     } else {
-      const style = isSummary(s.title) || isThirdParty(s.title) ? "right" : "bar";
-      g.push(...(await sectionTitleBlocks(s.title, style)));
+      g.push(...(await sectionTitleBlocks(s.title, kind === "right" ? "right" : "bar", bookmark)));
       if (isSummary(s.title) && scoreLine) {
         g.push(
           new Paragraph({
             spacing: { before: 0, after: 200 },
             indent: { left: BODY_INDENT },
-            children: [new TextRun({ text: scoreLine.replace(/\s+/g, " "), color: GRAY, size: 19 })],
+            children: [new TextRun({ text: scoreLine.replace(/\s+/g, " "), color: GRAY, size: BODY_SIZE })],
           })
         );
       }
@@ -423,7 +515,7 @@ export async function buildBrandReportDocument(
         spacing: { after: 0 },
         children: [
           new TextRun({ text: "1+N", bold: true, size: 14, color: "1A1A1A", font: { name: "Arial" } }),
-          new TextRun({ text: " Legal Counsel Empowerment Manual", size: 14, color: "595959", font: { name: "Arial" } }),
+          new TextRun({ text: " Corporate Legal Health Check Report", size: 14, color: "595959", font: { name: "Arial" } }),
           new TextRun({ text: "\t" }),
           ...(logoBytes
             ? [new ImageRun({ type: "png", data: logoBytes, transformation: { width: 62, height: 12.5 } })]
@@ -444,7 +536,6 @@ export async function buildBrandReportDocument(
   const blankHeader = new Header({ children: [new Paragraph({ children: [] })] });
   const blankFooter = new Footer({ children: [new Paragraph({ children: [] })] });
   const noChrome = { headers: { default: blankHeader }, footers: { default: blankFooter } };
-  const tocItems = sections.map((s) => tocLabel(s.title));
   const page = (margin: { top: number; bottom: number; left: number; right: number }, extra: object = {}) => ({
     page: { margin, ...extra },
   });
@@ -455,7 +546,7 @@ export async function buildBrandReportDocument(
       default: {
         document: { run: { font: FONT, size: 20, color: INK }, paragraph: { spacing: { after: 100 } } },
       },
-      // 正文：等线、四号（14pt）、固定行距 28 磅、段后 28 磅
+      // 正文：等线、四号（14pt）、固定行距 28 磅、段后 0（段间距与行距一致）
       paragraphStyles: [
         {
           id: "BrandBody",
@@ -463,7 +554,13 @@ export async function buildBrandReportDocument(
           basedOn: "Normal",
           quickFormat: true,
           run: { font: FONT, size: 28, color: INK },
-          paragraph: { spacing: { before: 0, after: 560, line: 560, lineRule: "exact" } },
+          paragraph: { spacing: { before: 0, after: 0, line: 560, lineRule: "exact" } },
+        },
+        {
+          id: "BrandTocNum",
+          name: "Brand Toc Number",
+          basedOn: "Normal",
+          run: { font: { name: "Arial" }, size: 84, color: "B3B3B3" },
         },
       ],
     },
