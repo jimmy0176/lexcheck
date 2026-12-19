@@ -81,7 +81,7 @@ export function CheckupReportHistoryPanel({
       const text = json.job?.reportText?.trim();
       if (!text) throw new Error("报告内容为空");
       const base = companyName?.trim() || `体检报告-${token.slice(0, 8)}`;
-      await downloadQuickExamDocx(text, base, new Date(job.createdAt));
+      await downloadQuickExamDocx(text, base, new Date(job.createdAt), companyName, token);
     } catch (e) {
       setDownloadErr(String(e));
     } finally {

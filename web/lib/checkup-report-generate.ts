@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { throwIfAborted } from "@/lib/request-abort";
 import type { Answers } from "@/lib/questionnaire-types";
 import {
   assembleAllModules,
@@ -400,6 +401,7 @@ export async function generateCheckupReport(opts: {
 
   if (profiles.length === 0) {
     const result = await noAiFallback();
+    throwIfAborted();
     await prisma.quickExamReportJob.create({
       data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: result.reportText },
     });
@@ -452,7 +454,8 @@ export async function generateCheckupReport(opts: {
         ? "本次生成失败：问卷内容 + 三方报告摘要合并后可能仍然超出所配置大模型的上下文长度限制（已自动压缩三方报告仍未成功），建议精简客户自述或三方报告内容后重试，或更换上下文窗口更大的模型。"
         : NO_AI_NOTICE;
       const fb = await noAiFallback(notice);
-      await prisma.quickExamReportJob.create({
+      throwIfAborted();
+    await prisma.quickExamReportJob.create({
         data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: fb.reportText },
       });
       return fb;
@@ -461,13 +464,15 @@ export async function generateCheckupReport(opts: {
     const { text: aiBody, degraded } = assessAdvancedOutput(result.text);
     if (!aiBody) {
       const fb = await noAiFallback();
-      await prisma.quickExamReportJob.create({
+      throwIfAborted();
+    await prisma.quickExamReportJob.create({
         data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: fb.reportText },
       });
       return fb;
     }
 
     const reportText = [...headerLines, aiBody, "", "## 免责声明", "", disclaimerText].join("\n");
+    throwIfAborted();
     await prisma.quickExamReportJob.create({
       data: { checkupId: checkup.id, status: "success", mode: "assembled_advanced", progressJson: {}, reportText },
     });
@@ -500,6 +505,7 @@ export async function generateCheckupReport(opts: {
 
   if (!result.ok) {
     const fb = await noAiFallback();
+    throwIfAborted();
     await prisma.quickExamReportJob.create({
       data: { checkupId: checkup.id, status: "success", mode: "assembled_no_ai", progressJson: {}, reportText: fb.reportText },
     });
@@ -573,7 +579,8 @@ export async function generateCheckupReport(opts: {
     disclaimerText,
   ].join("\n");
 
-  await prisma.quickExamReportJob.create({
+  throwIfAborted();
+    await prisma.quickExamReportJob.create({
     data: {
       checkupId: checkup.id,
       status: "success",

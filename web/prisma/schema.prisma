@@ -246,6 +246,8 @@ model CheckupFinalReport {
   finalizedAt    DateTime?
   emailSentAt    DateTime?
   emailSentTo    String?
+  /** 报告出具人（定稿时填写）：[{ name, phone }]，用于 Word 报告倒数第二页；为空则用当前律师本人。 */
+  issuersJson    Json?
 }
 
 /**

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireLawyerApi } from "@/lib/auth";
+import { issuersFromJson, normalizeIssuers } from "@/lib/report-issuers";
 
 export const runtime = "nodejs";
 
@@ -58,7 +59,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ token:
   if (!lawyer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const { token } = await params;
-  const body = (await req.json()) as { finalize?: boolean };
+  const body = (await req.json()) as { finalize?: boolean; issuers?: unknown };
+  const issuers = body.finalize ? normalizeIssuers(body.issuers) : null;
 
   const workspace = await loadWorkspace(token);
   if (!workspace?.finalReport) {
@@ -68,8 +70,23 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ token:
   const { prisma } = await import("@/lib/prisma");
   const saved = await prisma.checkupFinalReport.update({
     where: { workspaceId: workspace.id },
-    data: { finalizedAt: body.finalize ? new Date() : null },
+    data: {
+      finalizedAt: body.finalize ? new Date() : null,
+      ...(issuers ? { issuersJson: issuers } : {}),
+    },
   });
 
-  return NextResponse.json({ ok: true, finalizedAt: saved.finalizedAt });
+  return NextResponse.json({ ok: true, finalizedAt: saved.finalizedAt, issuers: issuersFromJson(saved.issuersJson) });
+}
+
+/** 读取已保存的报告出具人，以及当前律师本人（作为默认预填）。 */
+export async function GET(_req: Request, { params }: { params: Promise<{ token: string }> }) {
+  const lawyer = await requireLawyerApi();
+  if (!lawyer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { token } = await params;
+  const workspace = await loadWorkspace(token);
+  return NextResponse.json({
+    issuers: issuersFromJson(workspace?.finalReport?.issuersJson),
+    defaultIssuer: { name: lawyer.name ?? "", phone: lawyer.phone ?? "" },
+  });
 }

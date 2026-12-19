@@ -37,8 +37,11 @@ import { REPORT_FIRM_NAME } from "@/lib/report-layouts";
 const ORANGE = "E95513";
 const INK = "3A3A3A";
 const GRAY = "8C8C8C";
-const FONT = { ascii: "Microsoft YaHei", hAnsi: "Microsoft YaHei", eastAsia: "微软雅黑", cs: "Microsoft YaHei" };
-const BODY_INDENT = 1300; // 模块页正文缩进，对应手册里正文栏靠右的版心
+const FONT = { ascii: "DengXian", hAnsi: "DengXian", eastAsia: "等线", cs: "DengXian" };
+const BODY_INDENT = 1700; // 正文左缩进（摘要、三方背景、各模块统一），对应手册里正文栏靠右的版心
+const ISSUER_COLOR = "ED7742";
+
+export type ReportIssuer = { name: string; phone: string };
 const ASSET_DIR = "/assets/report-brand";
 
 type Block = DocxParagraph | DocxTable;
@@ -96,8 +99,8 @@ async function renderBlocks(blocks: Content[], indent: number): Promise<Block[]>
 
   const para = (nodes: readonly PhrasingContent[], extra: { bold?: boolean; color?: string; size?: number } = {}) =>
     new Paragraph({
+      style: "BrandBody",
       alignment: AlignmentType.JUSTIFIED,
-      spacing: { before: 0, after: 100, line: 400, lineRule: "auto" },
       indent: { left: indent },
       children: phrasingToRuns(nodes, extra.bold, extra.color ?? INK).map((r) => r),
     });
@@ -112,14 +115,14 @@ async function renderBlocks(blocks: Content[], indent: number): Promise<Block[]>
         if (child.type === "paragraph") {
           out.push(
             new Paragraph({
+              style: "BrandBody",
               alignment: AlignmentType.JUSTIFIED,
-              spacing: { before: 0, after: 80, line: 400, lineRule: "auto" },
-              indent: { left: indent + 360 + depth * 360, hanging: 360 },
+              indent: { left: indent + 420 + depth * 420, hanging: 420 },
               children: [
                 ...(first ? [new TextRun({ text: `${marker}\t`, color: ORANGE, bold: true })] : []),
                 ...phrasingToRuns(child.children as PhrasingContent[], false, INK),
               ],
-              tabStops: [{ type: "left", position: indent + 360 + depth * 360 }],
+              tabStops: [{ type: "left", position: indent + 420 + depth * 420 }],
             })
           );
           first = false;
@@ -148,10 +151,10 @@ async function renderBlocks(blocks: Content[], indent: number): Promise<Block[]>
       const text = phrasingToPlain(node.children as PhrasingContent[]).replace(/[：:]\s*$/, "");
       out.push(
         new Paragraph({
-          keepNext: true,
-          spacing: { before: 280, after: 120 },
+          style: "BrandBody",
+          spacing: { before: 0, after: 0, line: 560, lineRule: "exact" },
           indent: { left: indent },
-          children: [new TextRun({ text, bold: true, color: ORANGE, size: 23 })],
+          children: [new TextRun({ text, bold: true, color: ORANGE })],
         })
       );
     } else if (node.type === "list") {
@@ -165,12 +168,11 @@ async function renderBlocks(blocks: Content[], indent: number): Promise<Block[]>
 
 /* -------------------- 各页面 -------------------- */
 
-async function sectionTitleBlocks(title: string, style: "right" | "bar", first = true): Promise<Block[]> {
+async function sectionTitleBlocks(title: string, style: "right" | "bar"): Promise<Block[]> {
   if (style === "right") {
     // 手册第 7 页：大标题居右，上方留出大片空白
     return [
       new Paragraph({
-        pageBreakBefore: first,
         alignment: AlignmentType.RIGHT,
         spacing: { before: 4800, after: 1500 },
         children: [new TextRun({ text: title, size: 52, color: "1A1A1A", characterSpacing: 40 })],
@@ -179,7 +181,6 @@ async function sectionTitleBlocks(title: string, style: "right" | "bar", first =
   }
   return [
     new Paragraph({
-      pageBreakBefore: first,
       spacing: { before: 1500, after: 200 },
       children: [new TextRun({ text: title, size: 48, color: "1A1A1A" })],
     }),
@@ -192,7 +193,7 @@ async function sectionTitleBlocks(title: string, style: "right" | "bar", first =
   ];
 }
 
-async function moduleBlocks(section: Section, seq: number, pageBreak: boolean): Promise<Block[]> {
+async function moduleBlocks(section: Section, seq: number): Promise<Block[]> {
   const m = MODULE_TITLE.exec(section.title);
   const name = m?.[1]?.trim() || section.title;
   const meta = m?.[2]?.trim();
@@ -210,7 +211,6 @@ async function moduleBlocks(section: Section, seq: number, pageBreak: boolean): 
 
   const out: Block[] = [
     new Paragraph({
-      pageBreakBefore: pageBreak,
       spacing: { before: 600, after: 60 },
       children: [
         new TextRun({ text: numText, bold: true, color: ORANGE, size: 132, font: { name: "Arial" } }),
@@ -229,8 +229,9 @@ async function moduleBlocks(section: Section, seq: number, pageBreak: boolean): 
   if (conclusion) {
     out.push(
       new Paragraph({
+        style: "BrandBody",
         alignment: AlignmentType.JUSTIFIED,
-        spacing: { before: 240, after: 560, line: 420, lineRule: "auto" },
+        spacing: { before: 240, after: 560, line: 560, lineRule: "exact" },
         children: phrasingToRuns(conclusion, true, ORANGE).map((r) => r),
       })
     );
@@ -317,55 +318,50 @@ async function floatingFullPage(data: Uint8Array): Promise<Block> {
   });
 }
 
-async function issuerPage(markData: Uint8Array | null, issuerName: string): Promise<Block[]> {
-  const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
-  const orange = { style: BorderStyle.SINGLE, size: 6, color: ORANGE };
+function formatPhone(phone: string): string {
+  const d = phone.replace(/\s+/g, "");
+  return /^1\d{10}$/.test(d) ? `${d.slice(0, 3)} ${d.slice(3, 7)} ${d.slice(7)}` : phone.trim();
+}
+
+/** 报告出具人页：参照手册倒数第二页，"姓名 联系电话 手机号 微信同号"逐行居中，无框线。 */
+async function issuerPage(markData: Uint8Array | null, issuers: ReportIssuer[]): Promise<Block[]> {
   const head = new Paragraph({
     alignment: AlignmentType.CENTER,
-    spacing: { before: 60, after: 60 },
+    spacing: { before: 5600, after: 300 },
     children: [
       ...(markData
         ? [new ImageRun({ type: "png", data: markData, transformation: { width: 33, height: 25 } }), new TextRun({ text: "  " })]
         : []),
-      new TextRun({ text: "报告出具人", bold: true, color: ORANGE, size: 22 }),
+      new TextRun({ text: "报告出具人", bold: true, color: ORANGE, size: 24 }),
     ],
   });
-  const row = (label: string, value: string) =>
-    new Paragraph({
-      spacing: { before: 200, after: 0 },
-      indent: { left: 500, right: 500 },
-      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: ORANGE, space: 6 } },
-      children: [
-        new TextRun({ text: `${label}　`, color: ORANGE, size: 20 }),
-        new TextRun({ text: value || " ", color: INK, size: 20 }),
-      ],
-    });
-  const top = new TableCell({
-    borders: { top: orange, left: orange, right: orange, bottom: none },
-    margins: { top: 80, bottom: 60, left: 200, right: 200 },
-    children: [head],
-  });
-  const body = new TableCell({
-    borders: { top: none, left: orange, right: orange, bottom: orange },
-    margins: { top: 200, bottom: 500, left: 300, right: 300 },
-    children: [row("姓名", issuerName), row("联系电话", ""), row("邮箱", "")],
-  });
-  return [
-    new Paragraph({ spacing: { before: 5200, after: 0 }, children: [] }),
-    new Table({
-      width: { size: 5200, type: WidthType.DXA },
-      alignment: AlignmentType.CENTER,
-      borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none },
-      rows: [new TableRow({ cantSplit: true, children: [top] }), new TableRow({ cantSplit: true, children: [body] })],
-    }),
-  ];
+  const rows = issuers
+    .filter((i) => i.name.trim() || i.phone.trim())
+    .map(
+      (i) =>
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 160 },
+          children: [
+            new TextRun({ text: i.name.trim(), color: ISSUER_COLOR, size: 21 }),
+            ...(i.phone.trim()
+              ? [
+                  new TextRun({ text: "　联系电话　", color: ISSUER_COLOR, size: 21 }),
+                  new TextRun({ text: formatPhone(i.phone), color: ISSUER_COLOR, size: 21 }),
+                  new TextRun({ text: "　　微信同号", color: ISSUER_COLOR, size: 16 }),
+                ]
+              : []),
+          ],
+        })
+    );
+  return [head, ...rows];
 }
 
 /* -------------------- 组装 -------------------- */
 
 export async function buildBrandReportDocument(
   markdown: string,
-  opts: { companyName: string; issueDate: Date; issuerName?: string | null }
+  opts: { companyName: string; issueDate: Date; issuers?: ReportIssuer[] }
 ) {
 
   const { preamble, sections: parsed } = parseSections(markdown);
@@ -393,29 +389,31 @@ export async function buildBrandReportDocument(
   const d = opts.issueDate;
   const issueDate = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 
-  const body: Block[] = [];
+  // 每个章节单独一个 Word 节（新起一页），避免用"段前分页"格式（Word 里会显示成左侧的小黑点）
+  const groups: Block[][] = [];
   let moduleSeq = 0;
   for (const s of sections) {
+    const g: Block[] = [];
     if (isModule(s.title)) {
       moduleSeq += 1;
-      body.push(...(await moduleBlocks(s, moduleSeq, body.length > 0)));
-      continue;
+      g.push(...(await moduleBlocks(s, moduleSeq)));
+    } else {
+      const style = isSummary(s.title) || isThirdParty(s.title) ? "right" : "bar";
+      g.push(...(await sectionTitleBlocks(s.title, style)));
+      if (isSummary(s.title) && scoreLine) {
+        g.push(
+          new Paragraph({
+            spacing: { before: 0, after: 200 },
+            indent: { left: BODY_INDENT },
+            children: [new TextRun({ text: scoreLine.replace(/\s+/g, " "), color: GRAY, size: 19 })],
+          })
+        );
+      }
+      g.push(...(await renderBlocks(s.blocks, BODY_INDENT)));
     }
-    const style = isSummary(s.title) || isThirdParty(s.title) ? "right" : "bar";
-    body.push(...(await sectionTitleBlocks(s.title, style, body.length > 0)));
-    if (isSummary(s.title) && scoreLine) {
-      body.push(
-        new Paragraph({
-          spacing: { before: 0, after: 200 },
-          children: [new TextRun({ text: scoreLine.replace(/\s+/g, " "), color: GRAY, size: 19 })],
-        })
-      );
-    }
-    body.push(...(await renderBlocks(s.blocks, 0)));
+    groups.push(g);
   }
-  if (body.length === 0) {
-    body.push(...(await renderBlocks(preamble, 0)));
-  }
+  if (groups.length === 0) groups.push(await renderBlocks(preamble, BODY_INDENT));
 
   const header = new Header({
     children: [
@@ -457,6 +455,17 @@ export async function buildBrandReportDocument(
       default: {
         document: { run: { font: FONT, size: 20, color: INK }, paragraph: { spacing: { after: 100 } } },
       },
+      // 正文：等线、四号（14pt）、固定行距 28 磅、段后 28 磅
+      paragraphStyles: [
+        {
+          id: "BrandBody",
+          name: "Brand Body",
+          basedOn: "Normal",
+          quickFormat: true,
+          run: { font: FONT, size: 28, color: INK },
+          paragraph: { spacing: { before: 0, after: 560, line: 560, lineRule: "exact" } },
+        },
+      ],
     },
     sections: [
       {
@@ -465,13 +474,13 @@ export async function buildBrandReportDocument(
       },
       { properties: page({ top: 1440, bottom: 1440, left: 1702, right: 1702 }), children: await infoPage(opts.companyName, issueDate) },
       { properties: page({ top: 1440, bottom: 1440, left: 1202, right: 1202 }), children: await contentsPage(tocItems) },
-      {
-        properties: page({ top: 1700, bottom: 1300, left: 1202, right: 1202 }, { pageNumbers: { start: 1 } }),
-        headers: { default: header },
-        footers: { default: footer },
-        children: body,
-      },
-      { properties: page({ top: 1440, bottom: 1440, left: 1702, right: 1702 }), ...noChrome, children: await issuerPage(markBytes, opts.issuerName ?? "") },
+      ...groups.map((children, i) => ({
+        properties: page({ top: 1700, bottom: 1300, left: 1202, right: 1202 }, i === 0 ? { pageNumbers: { start: 1 } } : {}),
+        // 页眉页脚只在第一个正文节声明，后面的节自动沿用
+        ...(i === 0 ? { headers: { default: header }, footers: { default: footer } } : {}),
+        children,
+      })),
+      { properties: page({ top: 1440, bottom: 1440, left: 1702, right: 1702 }), ...noChrome, children: await issuerPage(markBytes, opts.issuers ?? []) },
       {
         properties: page(full),
         ...noChrome,

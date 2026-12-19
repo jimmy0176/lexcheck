@@ -1,4 +1,5 @@
 import { quickExamLlmSupportsJsonObject } from "@/lib/quick-exam-json";
+import { currentAbortSignal } from "@/lib/request-abort";
 
 export function normalizeAssistantText(content: unknown): string {
   if (typeof content === "string") return content.trim();
@@ -45,6 +46,7 @@ export async function callChatCompletions(opts: {
     },
     body: JSON.stringify(body),
     cache: "no-store",
+    signal: currentAbortSignal(),
   });
   const rawText = await res.text();
   if (!res.ok) {

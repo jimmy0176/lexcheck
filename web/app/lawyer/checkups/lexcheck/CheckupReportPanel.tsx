@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   CHECKUP_REPORT_CONCAT_SECTION_KEY,
@@ -304,7 +304,15 @@ export function CheckupReportPanel({
       });
   }, []);
 
+  const genAbortRef = useRef<AbortController | null>(null);
+
+  function stopGenerate() {
+    genAbortRef.current?.abort();
+  }
+
   async function generateReport() {
+    const controller = new AbortController();
+    genAbortRef.current = controller;
     setErr(null);
     setMsg(null);
     clearStageTimers();
@@ -332,6 +340,7 @@ export function CheckupReportPanel({
       const res = await fetch(`/api/lawyer/checkups/${encodeURIComponent(token)}/checkup-report`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           promptMd,
           thirdPartyPromptMd,
@@ -396,9 +405,15 @@ export function CheckupReportPanel({
       }
       setGenStage(null);
     } catch (e) {
-      setErr(String(e));
-      // 保留最后一次进度提示，便于判断卡在哪一步
+      if (controller.signal.aborted) {
+        setMsg("已中止生成，本次未产生新版本");
+        setGenStage(null);
+      } else {
+        setErr(String(e));
+        // 保留最后一次进度提示，便于判断卡在哪一步
+      }
     } finally {
+      genAbortRef.current = null;
       clearStageTimers();
       setGenBusy(false);
       setRunDetail((d) => (d.startedAt == null || d.endedAt != null ? d : { ...d, endedAt: Date.now() }));
@@ -419,7 +434,7 @@ export function CheckupReportPanel({
         ? new Date(runDetail.endedAt)
         : new Date();
     try {
-      await downloadQuickExamDocx(text, base, generatedAt, companyName);
+      await downloadQuickExamDocx(text, base, generatedAt, companyName, token);
       setMsg("Word 已导出");
     } catch (e) {
       setErr(String(e));
@@ -470,7 +485,52 @@ export function CheckupReportPanel({
     }
   }
 
-  async function toggleFinalize(next: boolean) {
+  type IssuerRow = { key: number; name: string; phone: string };
+  const [issuerDialogOpen, setIssuerDialogOpen] = useState(false);
+  const [issuerRows, setIssuerRows] = useState<IssuerRow[]>([]);
+  const issuerKeyRef = useRef(0);
+  const nextIssuerKey = () => (issuerKeyRef.current += 1);
+
+  /** 点"定稿"先弹窗确认报告出具人：默认预填已保存的名单，没有则预填当前律师本人。 */
+  async function openFinalizeDialog() {
+    setErr(null);
+    let rows: IssuerRow[] = [{ key: nextIssuerKey(), name: "", phone: "" }];
+    try {
+      const res = await fetch(`/api/lawyer/checkups/${encodeURIComponent(token)}/report`);
+      if (res.ok) {
+        const j = (await res.json()) as {
+          issuers: Array<{ name: string; phone: string }> | null;
+          defaultIssuer: { name: string; phone: string };
+        };
+        const list = j.issuers ?? [j.defaultIssuer];
+        rows = list.map((i) => ({ key: nextIssuerKey(), name: i.name, phone: i.phone }));
+      }
+    } catch {
+      // 读取失败时给一行空白，律师手动填写
+    }
+    setIssuerRows(rows);
+    setIssuerDialogOpen(true);
+  }
+
+  function moveIssuer(index: number, delta: number) {
+    setIssuerRows((rows) => {
+      const to = index + delta;
+      if (to < 0 || to >= rows.length) return rows;
+      const next = [...rows];
+      [next[index], next[to]] = [next[to]!, next[index]!];
+      return next;
+    });
+  }
+
+  async function confirmFinalize() {
+    const issuers = issuerRows
+      .map((r) => ({ name: r.name.trim(), phone: r.phone.trim() }))
+      .filter((r) => r.name || r.phone);
+    setIssuerDialogOpen(false);
+    await toggleFinalize(true, issuers);
+  }
+
+  async function toggleFinalize(next: boolean, issuers?: Array<{ name: string; phone: string }>) {
     setFinalizing(true);
     setErr(null);
     setMsg(null);
@@ -478,7 +538,7 @@ export function CheckupReportPanel({
       const res = await fetch(`/api/lawyer/checkups/${encodeURIComponent(token)}/report`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ finalize: next }),
+        body: JSON.stringify({ finalize: next, ...(issuers ? { issuers } : {}) }),
       });
       const json = (await res.json()) as { ok?: boolean; finalizedAt?: string | null; message?: string };
       if (!res.ok || !json.ok) throw new Error(json.message ?? "操作失败");
@@ -524,6 +584,83 @@ export function CheckupReportPanel({
 
   return (
     <div className="flex h-full flex-col">
+      {issuerDialogOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg rounded-lg border bg-background p-5 shadow-xl">
+            <h3 className="text-base font-semibold">确认报告出具人</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              出具人会显示在 Word 报告倒数第二页（姓名、联系电话、微信同号）。可添加多行、调整顺序，默认预填你本人；某一行留空则不显示。
+            </p>
+            <div className="mt-4 max-h-72 space-y-2 overflow-y-auto">
+              {issuerRows.map((row, i) => (
+                <div key={row.key} className="flex items-center gap-2">
+                  <input
+                    value={row.name}
+                    onChange={(e) =>
+                      setIssuerRows((rows) => rows.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)))
+                    }
+                    placeholder="姓名"
+                    maxLength={30}
+                    className="h-9 w-28 rounded-md border bg-background px-2.5 text-sm"
+                  />
+                  <input
+                    value={row.phone}
+                    onChange={(e) =>
+                      setIssuerRows((rows) => rows.map((r) => (r.key === row.key ? { ...r, phone: e.target.value } : r)))
+                    }
+                    placeholder="联系电话"
+                    maxLength={30}
+                    className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2.5 text-sm"
+                  />
+                  <button
+                    type="button"
+                    aria-label="上移"
+                    disabled={i === 0}
+                    onClick={() => moveIssuer(i, -1)}
+                    className="rounded p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-30"
+                  >
+                    <ArrowUp className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="下移"
+                    disabled={i === issuerRows.length - 1}
+                    onClick={() => moveIssuer(i, 1)}
+                    className="rounded p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-30"
+                  >
+                    <ArrowDown className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="删除"
+                    onClick={() => setIssuerRows((rows) => rows.filter((r) => r.key !== row.key))}
+                    className="rounded p-1.5 text-destructive hover:bg-muted"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={issuerRows.length >= 10}
+              onClick={() => setIssuerRows((rows) => [...rows, { key: nextIssuerKey(), name: "", phone: "" }])}
+              className="mt-3 inline-flex items-center gap-1 text-sm text-primary disabled:opacity-40"
+            >
+              <Plus className="size-4" />
+              添加一行
+            </button>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setIssuerDialogOpen(false)}>
+                取消
+              </Button>
+              <Button type="button" size="sm" onClick={() => void confirmFinalize()}>
+                确认并定稿
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-8 py-4">
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="shrink-0 space-y-3">
@@ -783,7 +920,7 @@ export function CheckupReportPanel({
                       variant="outline"
                       className="h-9 text-sm"
                       disabled={finalizing}
-                      onClick={() => void toggleFinalize(true)}
+                      onClick={() => void openFinalizeDialog()}
                     >
                       {finalizing ? "处理中…" : "定稿"}
                     </Button>
@@ -839,6 +976,20 @@ export function CheckupReportPanel({
                     >
                       {genBusy ? "生成中…" : "生成报告"}
                     </Button>
+                    {genBusy ? (
+                      <Button
+                        type="button"
+                        size="default"
+                        variant="outline"
+                        className="h-9 rounded-lg px-4 text-sm"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          stopGenerate();
+                        }}
+                      >
+                        中止
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       size="sm"

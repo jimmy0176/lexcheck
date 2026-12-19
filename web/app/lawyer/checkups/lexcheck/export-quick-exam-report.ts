@@ -33,13 +33,30 @@ export async function downloadQuickExamDocx(
   text: string,
   baseName: string,
   generatedAt: Date = new Date(),
-  companyName?: string | null
+  companyName?: string | null,
+  token?: string
 ) {
   const { Packer } = await import("docx");
   const res = await fetch("/api/lawyer/me/report-layout");
   if (!res.ok) throw new Error("读取版式设置失败，请刷新页面后重试");
   const { layout } = (await res.json()) as { layout?: string };
+  let issuers: Array<{ name: string; phone: string }> | undefined;
+  if (token) {
+    try {
+      const r = await fetch(`/api/lawyer/checkups/${encodeURIComponent(token)}/report`);
+      if (r.ok) {
+        const j = (await r.json()) as {
+          issuers: Array<{ name: string; phone: string }> | null;
+          defaultIssuer: { name: string; phone: string };
+        };
+        issuers = j.issuers ?? [j.defaultIssuer];
+      }
+    } catch {
+      // 读取失败时出具人页只显示标题，不阻断导出
+    }
+  }
   const doc = await buildReportDocxDocument(text, {
+    issuers,
     companyName,
     issueDate: generatedAt,
     layout: parseReportLayout(layout),

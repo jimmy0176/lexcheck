@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthSettings, isValidEmail, requireLawyerApi } from "@/lib/auth";
 import { isEmailConfigured, sendSystemEmail } from "@/lib/email";
 import { buildReportDocxBuffer } from "@/lib/report-docx";
+import { issuersFromJson } from "@/lib/report-issuers";
 import { parseReportLayout } from "@/lib/report-layouts";
 
 export const runtime = "nodejs";
@@ -56,6 +57,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       companyName: checkup.companyName,
       issueDate: checkup.workspace?.finalReport?.generatedAt,
       layout: parseReportLayout(lawyer.reportLayout),
+      issuers: issuersFromJson(checkup.workspace?.finalReport?.issuersJson) ?? [
+        { name: lawyer.name ?? "", phone: lawyer.phone ?? "" },
+      ],
     });
   } catch (e) {
     return NextResponse.json(

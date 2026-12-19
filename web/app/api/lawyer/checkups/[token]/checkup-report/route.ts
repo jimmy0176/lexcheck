@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireLawyerApi } from "@/lib/auth";
+import { runWithAbortSignal } from "@/lib/request-abort";
 import { generateCheckupReport, type ReportGenerationMode } from "@/lib/checkup-report-generate";
 import { DEFAULT_PRIORITY_THRESHOLDS, type PriorityThresholds } from "@/lib/checkup-report-assemble";
 import type { LlmProfileSource } from "@/lib/llm-resolve";
@@ -45,7 +46,7 @@ export async function POST(
         : undefined;
 
     const { prisma } = await import("@/lib/prisma");
-    const { reportText, moduleCount, usedAi, degraded } = await generateCheckupReport({
+    const { reportText, moduleCount, usedAi, degraded } = await runWithAbortSignal(req.signal, () => generateCheckupReport({
       prisma,
       token,
       lawyerId: lawyer.id,
@@ -55,11 +56,12 @@ export async function POST(
       mode,
       thresholds,
       llmSource,
-    });
+    }));
 
     return NextResponse.json({ ok: true, reportText, moduleCount, usedAi, degraded });
   } catch (e) {
     const msg = String(e);
+    if (req.signal.aborted) return new NextResponse(null, { status: 499 });
     if (msg === "Error: not_found") {
       return NextResponse.json({ error: "not_found" }, { status: 404 });
     }
