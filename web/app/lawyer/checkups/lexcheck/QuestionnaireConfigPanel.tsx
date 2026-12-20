@@ -223,13 +223,15 @@ export function QuestionnaireConfigPanel({ initialTab }: { initialTab?: ActiveTa
 
   const [proxyClientId, setProxyClientId] = useState("");
   const [proxyTemplateId, setProxyTemplateId] = useState("");
+  const [proxyNewCompany, setProxyNewCompany] = useState("");
   const [proxyBusy, setProxyBusy] = useState(false);
   const [proxyErr, setProxyErr] = useState<string | null>(null);
 
   async function startProxyFill() {
     setProxyErr(null);
-    if (!proxyClientId || !proxyTemplateId) {
-      setProxyErr("请先选择客户和问卷");
+    const creating = proxyClientId === "__new__";
+    if (!proxyClientId || !proxyTemplateId || (creating && !proxyNewCompany.trim())) {
+      setProxyErr(creating ? "请填写新客户的企业名称并选择问卷" : "请先选择客户和问卷");
       return;
     }
     setProxyBusy(true);
@@ -237,7 +239,11 @@ export function QuestionnaireConfigPanel({ initialTab }: { initialTab?: ActiveTa
       const res = await fetch("/api/lawyer/proxy-fill", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId: proxyClientId, templateId: proxyTemplateId }),
+        body: JSON.stringify(
+          creating
+            ? { newCompanyName: proxyNewCompany, templateId: proxyTemplateId }
+            : { clientId: proxyClientId, templateId: proxyTemplateId }
+        ),
       });
       const json = (await res.json()) as { token?: string; message?: string };
       if (!res.ok || !json.token) throw new Error(json.message ?? `操作失败 ${res.status}`);
@@ -734,6 +740,7 @@ export function QuestionnaireConfigPanel({ initialTab }: { initialTab?: ActiveTa
               <label className="mb-1 block text-sm text-muted-foreground">客户</label>
               <select className={inputCls} value={proxyClientId} onChange={(e) => setProxyClientId(e.target.value)}>
                 <option value="">{clients ? "请选择客户" : "加载中…"}</option>
+                <option value="__new__">＋ 新建客户（只填企业名称）</option>
                 {(clients ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.companyName || c.name || c.email || c.phone || c.id}
@@ -742,6 +749,17 @@ export function QuestionnaireConfigPanel({ initialTab }: { initialTab?: ActiveTa
                 ))}
               </select>
             </div>
+            {proxyClientId === "__new__" ? (
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-sm text-muted-foreground">新客户企业名称</label>
+                <input
+                  className={inputCls}
+                  value={proxyNewCompany}
+                  onChange={(e) => setProxyNewCompany(e.target.value)}
+                  placeholder="填写企业全称；已有同名企业账号时会直接沿用"
+                />
+              </div>
+            ) : null}
             <div>
               <label className="mb-1 block text-sm text-muted-foreground">问卷</label>
               <select className={inputCls} value={proxyTemplateId} onChange={(e) => setProxyTemplateId(e.target.value)}>

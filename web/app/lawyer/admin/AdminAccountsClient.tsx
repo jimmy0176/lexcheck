@@ -821,7 +821,12 @@ export function AdminAccountsClient({
           {newRole === "client" ? (
             <label className="block space-y-1">
               <span className="text-sm text-muted-foreground">公司名称</span>
-              <input value={newCompany} onChange={(e) => setNewCompany(e.target.value)} className={inputCls} />
+              <input value={newCompany} onChange={(e) => setNewCompany(e.target.value)} list="company-names" placeholder="可直接选择已有企业" className={inputCls} />
+              <datalist id="company-names">
+                {Array.from(new Set((users).map((c) => c.companyName).filter(Boolean))).map((n) => (
+                  <option key={n as string} value={n as string} />
+                ))}
+              </datalist>
             </label>
           ) : (
             <label className="flex items-center gap-2 pt-6">

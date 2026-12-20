@@ -141,7 +141,12 @@ export function ClientConfigPanel() {
             </div>
             <div>
               <label className="text-xs text-muted-foreground">公司名称</label>
-              <input value={newCompany} onChange={(e) => setNewCompany(e.target.value)} className={inputCls} />
+              <input value={newCompany} onChange={(e) => setNewCompany(e.target.value)} list="company-names" placeholder="可直接选择已有企业" className={inputCls} />
+              <datalist id="company-names">
+                {Array.from(new Set((clients ?? []).map((c) => c.companyName).filter(Boolean))).map((n) => (
+                  <option key={n as string} value={n as string} />
+                ))}
+              </datalist>
             </div>
           </div>
           <div className="flex items-center gap-3">

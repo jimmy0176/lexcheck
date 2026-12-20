@@ -13,14 +13,23 @@ export async function POST(req: Request) {
   const lawyer = await requireLawyerApi();
   if (!lawyer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const body = (await req.json().catch(() => ({}))) as { clientId?: unknown; templateId?: unknown };
-  const clientId = typeof body.clientId === "string" ? body.clientId : "";
+  const body = (await req.json().catch(() => ({}))) as { clientId?: unknown; templateId?: unknown; newCompanyName?: unknown };
+  let clientId = typeof body.clientId === "string" ? body.clientId : "";
   const templateId = typeof body.templateId === "string" ? body.templateId : "";
-  if (!clientId || !templateId) {
-    return NextResponse.json({ error: "bad_request", message: "请选择客户和问卷" }, { status: 400 });
+  const newCompanyName = typeof body.newCompanyName === "string" ? body.newCompanyName.trim() : "";
+  if ((!clientId && !newCompanyName) || !templateId) {
+    return NextResponse.json({ error: "bad_request", message: "请选择客户（或填写新客户的企业名称）和问卷" }, { status: 400 });
   }
 
   const { prisma } = await import("@/lib/prisma");
+  if (!clientId) {
+    // 新建客户：只需企业名称。已有同名企业账号时直接复用，不重复创建；
+    // 新建的账号没有手机号/邮箱，暂时无法登录，之后可在客户管理里补充联系方式。
+    const same = await prisma.user.findFirst({ where: { role: "client", companyName: newCompanyName } });
+    clientId = same
+      ? same.id
+      : (await prisma.user.create({ data: { role: "client", companyName: newCompanyName } })).id;
+  }
   const [client, template] = await Promise.all([
     prisma.user.findFirst({ where: { id: clientId, role: "client" } }),
     prisma.questionnaireTemplate.findUnique({ where: { id: templateId } }),
