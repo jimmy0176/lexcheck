@@ -342,6 +342,136 @@ export function AdminAccountsClient({
     }
   }
 
+  const clientUsers = users.filter((u) => u.role !== "lawyer");
+  const lawyerUsers = users.filter((u) => u.role === "lawyer");
+  const renderAccountTable = (list: typeof users) => (
+    <div className="overflow-x-auto rounded-sm border">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
+          <tr>
+            <th className="px-3 py-2 font-medium">邮箱</th>
+            <th className="px-3 py-2 font-medium">手机号</th>
+            <th className="px-3 py-2 font-medium">角色</th>
+            <th className="px-3 py-2 font-medium">姓名</th>
+            <th className="px-3 py-2 font-medium">公司名称</th>
+            <th className="px-3 py-2 font-medium">管理员</th>
+            <th className="px-3 py-2 font-medium">创建时间</th>
+            <th className="px-3 py-2 font-medium">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((u) => {
+            const isEditing = editingId === u.id;
+            return (
+              <tr key={u.id} className="border-b last:border-0">
+                <td className="px-3 py-2">
+                  {isEditing ? (
+                    <input
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      className="h-8 w-40 rounded-sm border bg-background px-2 text-sm"
+                    />
+                  ) : (
+                    u.email ?? "—"
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  {isEditing ? (
+                    <input
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      className="h-8 w-28 rounded-sm border bg-background px-2 text-sm"
+                    />
+                  ) : (
+                    u.phone ?? "—"
+                  )}
+                </td>
+                <td className="px-3 py-2">{u.role === "lawyer" ? "律师" : "客户"}</td>
+                <td className="px-3 py-2">
+                  {isEditing ? (
+                    <input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="h-8 w-28 rounded-sm border bg-background px-2 text-sm"
+                    />
+                  ) : (
+                    u.name ?? "—"
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  {isEditing && u.role === "client" ? (
+                    <input
+                      value={editCompany}
+                      onChange={(e) => setEditCompany(e.target.value)}
+                      className="h-8 w-32 rounded-sm border bg-background px-2 text-sm"
+                    />
+                  ) : (
+                    u.companyName ?? "—"
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  {u.role === "lawyer" ? (
+                    <button
+                      type="button"
+                      className={u.isAdmin ? "text-primary underline underline-offset-2" : "text-muted-foreground underline underline-offset-2"}
+                      onClick={() => void toggleAdmin(u)}
+                    >
+                      {u.isAdmin ? "是" : "否"}
+                    </button>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td className="px-3 py-2 text-muted-foreground">
+                  {new Date(u.createdAt).toLocaleString()}
+                </td>
+                <td className="px-3 py-2">
+                  {isEditing ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="text-primary underline underline-offset-2 disabled:opacity-50"
+                        disabled={editBusy}
+                        onClick={() => void saveEdit(u)}
+                      >
+                        保存
+                      </button>
+                      <button
+                        type="button"
+                        className="text-muted-foreground underline underline-offset-2"
+                        disabled={editBusy}
+                        onClick={cancelEdit}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="text-muted-foreground underline underline-offset-2"
+                        onClick={() => startEdit(u)}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="text-destructive underline underline-offset-2"
+                        onClick={() => void deleteUser(u)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
     <div className="space-y-8">
       <div className="flex shrink-0 items-stretch gap-4 border-b border-border">
@@ -666,12 +796,12 @@ export function AdminAccountsClient({
         <h2 className="text-base font-medium">添加账号</h2>
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">
-            <span className="text-sm text-muted-foreground">邮箱</span>
-            <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className={inputCls} />
+            <span className="text-sm text-muted-foreground">手机号</span>
+            <input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className={inputCls} />
           </label>
           <label className="block space-y-1">
-            <span className="text-sm text-muted-foreground">手机号（可选）</span>
-            <input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className={inputCls} />
+            <span className="text-sm text-muted-foreground">邮箱（可选）</span>
+            <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className={inputCls} />
           </label>
           <label className="block space-y-1">
             <span className="text-sm text-muted-foreground">角色</span>
@@ -712,130 +842,13 @@ export function AdminAccountsClient({
       {activeTab === "accounts" ? (
       <section className="space-y-3 rounded-md border p-4">
         <h2 className="text-base font-medium">账号列表（{users.length}）</h2>
-        <div className="overflow-x-auto rounded-sm border">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">邮箱</th>
-                <th className="px-3 py-2 font-medium">手机号</th>
-                <th className="px-3 py-2 font-medium">角色</th>
-                <th className="px-3 py-2 font-medium">姓名</th>
-                <th className="px-3 py-2 font-medium">公司名称</th>
-                <th className="px-3 py-2 font-medium">管理员</th>
-                <th className="px-3 py-2 font-medium">创建时间</th>
-                <th className="px-3 py-2 font-medium">操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isEditing = editingId === u.id;
-                return (
-                  <tr key={u.id} className="border-b last:border-0">
-                    <td className="px-3 py-2">
-                      {isEditing ? (
-                        <input
-                          value={editEmail}
-                          onChange={(e) => setEditEmail(e.target.value)}
-                          className="h-8 w-40 rounded-sm border bg-background px-2 text-sm"
-                        />
-                      ) : (
-                        u.email ?? "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {isEditing ? (
-                        <input
-                          value={editPhone}
-                          onChange={(e) => setEditPhone(e.target.value)}
-                          className="h-8 w-28 rounded-sm border bg-background px-2 text-sm"
-                        />
-                      ) : (
-                        u.phone ?? "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2">{u.role === "lawyer" ? "律师" : "客户"}</td>
-                    <td className="px-3 py-2">
-                      {isEditing ? (
-                        <input
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          className="h-8 w-28 rounded-sm border bg-background px-2 text-sm"
-                        />
-                      ) : (
-                        u.name ?? "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {isEditing && u.role === "client" ? (
-                        <input
-                          value={editCompany}
-                          onChange={(e) => setEditCompany(e.target.value)}
-                          className="h-8 w-32 rounded-sm border bg-background px-2 text-sm"
-                        />
-                      ) : (
-                        u.companyName ?? "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {u.role === "lawyer" ? (
-                        <button
-                          type="button"
-                          className={u.isAdmin ? "text-primary underline underline-offset-2" : "text-muted-foreground underline underline-offset-2"}
-                          onClick={() => void toggleAdmin(u)}
-                        >
-                          {u.isAdmin ? "是" : "否"}
-                        </button>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {new Date(u.createdAt).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2">
-                      {isEditing ? (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            className="text-primary underline underline-offset-2 disabled:opacity-50"
-                            disabled={editBusy}
-                            onClick={() => void saveEdit(u)}
-                          >
-                            保存
-                          </button>
-                          <button
-                            type="button"
-                            className="text-muted-foreground underline underline-offset-2"
-                            disabled={editBusy}
-                            onClick={cancelEdit}
-                          >
-                            取消
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            className="text-muted-foreground underline underline-offset-2"
-                            onClick={() => startEdit(u)}
-                          >
-                            编辑
-                          </button>
-                          <button
-                            type="button"
-                            className="text-destructive underline underline-offset-2"
-                            onClick={() => void deleteUser(u)}
-                          >
-                            删除
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium text-muted-foreground">客户（{clientUsers.length}）</h3>
+          {renderAccountTable(clientUsers)}
+        </div>
+        <div className="space-y-2 pt-2">
+          <h3 className="text-sm font-medium text-muted-foreground">律师（{lawyerUsers.length}）</h3>
+          {renderAccountTable(lawyerUsers)}
         </div>
       </section>
       ) : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { X } from "lucide-react";
 import {
   CHECKUP_REPORT_THIRDPARTY_SECTION_KEY,
   CHECKUP_REPORT_DISCLAIMER_SECTION_KEY,
@@ -40,26 +40,26 @@ export function PromptConfigPanel({
 }: {
   token: string;
   companyName: string | null;
-  /** 在弹窗里打开时传入，标题前显示返回箭头，点击回到打开前的页面 */
+  /** 在弹窗里打开时传入，标题右侧显示关闭按钮 */
   onBack?: () => void;
 }) {
   const [activeTab, setActiveTab] = useState(TEMPLATE_TAB);
 
   return (
     <div className="flex h-full flex-col overflow-hidden px-8 py-4">
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">AI配置</h1>
         {onBack ? (
           <button
             type="button"
             onClick={onBack}
-            title="返回"
-            aria-label="返回"
+            title="关闭"
+            aria-label="关闭"
             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <X className="h-5 w-5" />
           </button>
         ) : null}
-        <h1 className="text-2xl font-semibold tracking-tight">AI配置</h1>
       </div>
 
       <div className="mt-3 mb-3 flex shrink-0 items-stretch gap-4 border-b border-border">

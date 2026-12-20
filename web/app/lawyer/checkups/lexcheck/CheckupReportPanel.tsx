@@ -311,6 +311,10 @@ export function CheckupReportPanel({
     // 以生成时刻启用的模版为准（刚在 AI配置 里改完也能立即生效）
     const tpl = resolveActiveTemplate();
     setActiveTpl(tpl);
+    if (!tpl.template) {
+      setErr("当前没有启用的生成模版，请先点击「AI配置」新建并启用一个模版。");
+      return;
+    }
     const reportMode = tpl.mode;
     const controller = new AbortController();
     genAbortRef.current = controller;
@@ -940,7 +944,7 @@ export function CheckupReportPanel({
                       variant="outline"
                       className="h-9 max-w-[260px] gap-1.5 text-sm"
                       disabled={genBusy || Boolean(finalizedAt)}
-                      title="打开 AI配置，选择生成模版、参与度与模型"
+                      title="AI配置"
                       onClick={() => setAiConfigOpen(true)}
                     >
                       <Settings2 className="h-4 w-4 shrink-0" />
@@ -1011,8 +1015,20 @@ export function CheckupReportPanel({
         </div>
       </div>
       {aiConfigOpen ? (
-        <div className="fixed inset-0 z-50 bg-background" role="dialog" aria-modal="true" aria-label="AI配置">
-          <PromptConfigPanel token={token} companyName={companyName} onBack={closeAiConfig} />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeAiConfig();
+          }}
+        >
+          <div
+            className="h-[min(88vh,860px)] w-[min(1200px,96vw)] overflow-hidden rounded-xl border bg-background shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="AI配置"
+          >
+            <PromptConfigPanel token={token} companyName={companyName} onBack={closeAiConfig} />
+          </div>
         </div>
       ) : null}
     </div>

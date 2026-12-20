@@ -28,30 +28,30 @@ export async function POST(req: Request) {
     const name = (body.name ?? "").trim();
     const companyName = (body.companyName ?? "").trim();
 
-    if (!isValidEmail(email)) {
-      return NextResponse.json({ error: "bad_request", message: "请输入正确的邮箱地址" }, { status: 400 });
+    if (!isValidPhone(phone)) {
+      return NextResponse.json({ error: "bad_request", message: "请输入正确的手机号" }, { status: 400 });
     }
-    if (phone && !isValidPhone(phone)) {
-      return NextResponse.json({ error: "bad_request", message: "手机号格式不正确" }, { status: 400 });
+    if (email && !isValidEmail(email)) {
+      return NextResponse.json({ error: "bad_request", message: "邮箱格式不正确" }, { status: 400 });
     }
     if (!companyName) {
       return NextResponse.json({ error: "bad_request", message: "客户账号需填写公司名称" }, { status: 400 });
     }
 
     const { prisma } = await import("@/lib/prisma");
-    const existingEmail = await prisma.user.findUnique({ where: { email } });
-    if (existingEmail) {
-      return NextResponse.json({ error: "conflict", message: "该邮箱已存在账号" }, { status: 409 });
-    }
-    if (phone) {
-      const existingPhone = await prisma.user.findUnique({ where: { phone } });
-      if (existingPhone) {
-        return NextResponse.json({ error: "conflict", message: "该手机号已存在账号" }, { status: 409 });
+    if (email) {
+      const existingEmail = await prisma.user.findUnique({ where: { email } });
+      if (existingEmail) {
+        return NextResponse.json({ error: "conflict", message: "该邮箱已存在账号" }, { status: 409 });
       }
+    }
+    const existingPhone = await prisma.user.findUnique({ where: { phone } });
+    if (existingPhone) {
+      return NextResponse.json({ error: "conflict", message: "该手机号已存在账号" }, { status: 409 });
     }
 
     const user = await prisma.user.create({
-      data: { email, phone: phone || null, role: "client", name: name || null, companyName },
+      data: { email: email || null, phone, role: "client", name: name || null, companyName },
     });
     return NextResponse.json({ ok: true, user });
   } catch (e) {

@@ -9,7 +9,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { id } = await params;
   const body = (await req.json()) as { name?: string; companyName?: string; email?: string; phone?: string };
-  const data: { name?: string | null; companyName?: string; email?: string; phone?: string | null } = {};
+  const data: { name?: string | null; companyName?: string; email?: string | null; phone?: string | null } = {};
   if (typeof body.name === "string") data.name = body.name.trim() || null;
   if (typeof body.companyName === "string") {
     const companyName = body.companyName.trim();
@@ -22,14 +22,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const { prisma } = await import("@/lib/prisma");
   if (typeof body.email === "string") {
     const email = body.email.trim();
-    if (!email || !isValidEmail(email)) {
-      return NextResponse.json({ error: "bad_request", message: "请输入正确的邮箱地址" }, { status: 400 });
+    if (email) {
+      if (!isValidEmail(email)) {
+        return NextResponse.json({ error: "bad_request", message: "邮箱格式不正确" }, { status: 400 });
+      }
+      const taken = await prisma.user.findUnique({ where: { email } });
+      if (taken && taken.id !== id) {
+        return NextResponse.json({ error: "conflict", message: "该邮箱已被其他账号使用" }, { status: 409 });
+      }
     }
-    const taken = await prisma.user.findUnique({ where: { email } });
-    if (taken && taken.id !== id) {
-      return NextResponse.json({ error: "conflict", message: "该邮箱已被其他账号使用" }, { status: 409 });
-    }
-    data.email = email;
+    data.email = email || null;
   }
   if (typeof body.phone === "string") {
     const phone = body.phone.trim();

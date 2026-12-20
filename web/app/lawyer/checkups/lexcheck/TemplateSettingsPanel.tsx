@@ -207,7 +207,7 @@ export function TemplateSettingsPanel({ token }: { token: string }) {
                           )}
                         >
                           <div className={cn("text-sm font-medium", on ? "text-primary" : "text-foreground")}>
-                            {meta.label}
+                            {meta.level}
                           </div>
                           <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{meta.desc}</div>
                         </button>

@@ -212,15 +212,12 @@ async function sectionTitleBlocks(title: string, style: "right" | "bar", bookmar
   // 橙色短横线与标题文字等宽：右缩进 = 版心宽度 − 标题宽度
   const barWidth = Math.min(TEXT_WIDTH, textWidthTwips(title, 48));
   return [
+    // 橙线作为标题段落自己的下边框，紧贴文字；之前单独一个空段落会因默认字号撑出一整行高度
     new Paragraph({
-      spacing: { before: 1500, after: 200 },
-      children: mark(new TextRun({ text: title, size: 48, color: "1A1A1A" })),
-    }),
-    new Paragraph({
-      spacing: { before: 0, after: 500 },
-      border: { top: { style: BorderStyle.SINGLE, size: 36, color: ORANGE, space: 1 } },
+      spacing: { before: 1500, after: 500 },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 36, color: ORANGE, space: 2 } },
       indent: { right: TEXT_WIDTH - barWidth },
-      children: [new TextRun({ text: " ", size: 4 })],
+      children: mark(new TextRun({ text: title, size: 48, color: "1A1A1A" })),
     }),
   ];
 }
@@ -262,7 +259,7 @@ async function moduleBlocks(section: Section, seq: number, bookmark: string, num
       spacing: { before: 600, after: 60 },
       children: [
         ...numRuns,
-        new TextRun({ text: titleText, color: ORANGE, size: art ? 40 : 52, font: art ? titleFont : undefined, characterSpacing: art ? 30 : undefined }),
+        new TextRun({ text: titleText, color: ORANGE, size: art ? 46 : 52, font: art ? titleFont : undefined, characterSpacing: art ? 30 : undefined, position: art ? "6pt" : undefined }),
       ],
     }),
   ];

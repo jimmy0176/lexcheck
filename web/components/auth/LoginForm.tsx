@@ -13,7 +13,7 @@ const plainInputCls =
 
 type Tab = "login" | "register";
 type AccountKind = "email" | "phone" | "unknown";
-type LoginMethod = "code" | "password";
+type LoginMethod = "code" | "password" | "reset";
 
 function detectAccountKind(raw: string): AccountKind {
   const v = raw.trim();
@@ -87,6 +87,10 @@ export function LoginForm({
   const [loginMethod, setLoginMethod] = useState<LoginMethod>("password");
   const [loginCode, setLoginCode] = useState("");
   const [password, setPassword] = useState("");
+  // 忘记密码：验证码 + 新密码
+  const [resetCode, setResetCode] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetPassword2, setResetPassword2] = useState("");
 
   // 注册：邮箱必填，手机号选填
   const [registerEmail, setRegisterEmail] = useState("");
@@ -106,6 +110,7 @@ export function LoginForm({
   const accountKind = useMemo(() => detectAccountKind(account), [account]);
   // 邮箱和手机号都支持密码 / 验证码两种登录方式，由用户自行切换。
   const showPasswordField = loginMethod === "password";
+  const isReset = loginMethod === "reset";
 
   function switchTab(next: Tab) {
     setTab(next);
@@ -136,6 +141,9 @@ export function LoginForm({
       };
       if (!res.ok || !json.ok) throw new Error(json.message ?? "获取验证码失败");
       const isNew = accountKind === "email" ? Boolean(json.isNewEmail) : Boolean(json.isNewPhone);
+      if (isNew && isReset) {
+        throw new Error("该账号尚未注册");
+      }
       if (isNew) {
         setTab("register");
         setRequireInviteCode(Boolean(json.requireInviteCode));
@@ -153,9 +161,9 @@ export function LoginForm({
   }
 
   async function requestRegisterCode() {
-    const email = registerEmail.trim();
-    if (!email) {
-      setErr("请先填写邮箱");
+    const phone = registerPhone.trim();
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+      setErr("请先填写正确的手机号");
       return;
     }
     setErr(null);
@@ -165,23 +173,23 @@ export function LoginForm({
       const res = await fetch("/api/auth/request-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ phone }),
       });
       const json = (await res.json()) as {
         ok?: boolean;
-        isNewEmail?: boolean;
+        isNewPhone?: boolean;
         requireInviteCode?: boolean;
         message?: string;
       };
       if (!res.ok || !json.ok) throw new Error(json.message ?? "获取验证码失败");
-      if (!json.isNewEmail) {
+      if (!json.isNewPhone) {
         setTab("login");
-        setAccount(email);
-        setNotice("该邮箱已注册，已为你切换到登录，请重新获取验证码");
+        setAccount(phone);
+        setNotice("该手机号已注册，已为你切换到登录");
         return;
       }
       setRequireInviteCode(Boolean(json.requireInviteCode));
-      setNotice("验证码已发送到邮箱，请查收后填写");
+      setNotice("验证码已发送，请查收后填写");
     } catch (e) {
       setErr(String(e instanceof Error ? e.message : e));
     } finally {
@@ -233,9 +241,54 @@ export function LoginForm({
     }
   }
 
+  async function submitReset() {
+    if (accountKind === "unknown") {
+      setErr("请输入正确的邮箱或手机号");
+      return;
+    }
+    if (!resetCode.trim()) {
+      setErr("请输入验证码");
+      return;
+    }
+    if (resetPassword.length < 6) {
+      setErr("新密码至少 6 位");
+      return;
+    }
+    if (resetPassword !== resetPassword2) {
+      setErr("两次输入的密码不一致");
+      return;
+    }
+    setErr(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(accountKind === "email" ? { email: account } : { phone: account }),
+          code: resetCode,
+          newPassword: resetPassword,
+        }),
+      });
+      const json = (await res.json()) as { ok?: boolean; message?: string };
+      if (!res.ok || !json.ok) throw new Error(json.message ?? "重置失败");
+      setLoginMethod("password");
+      setPassword("");
+      setResetCode("");
+      setResetPassword("");
+      setResetPassword2("");
+      setNotice("密码已重置，请使用新密码登录");
+    } catch (e) {
+      setErr(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitRegister() {
-    if (!registerEmail.trim()) {
-      setErr("请填写邮箱");
+    if (!/^1[3-9]\d{9}$/.test(registerPhone.trim())) {
+      setErr("请填写正确的手机号");
       return;
     }
     if (!registerCode.trim()) {
@@ -251,7 +304,7 @@ export function LoginForm({
       return;
     }
     if (registerPassword && registerPassword.length < 6) {
-      setErr("密码至少 6 位，留空则不设置密码（可稍后在个人资料里补设）");
+      setErr("密码至少 6 位");
       return;
     }
     setErr(null);
@@ -262,12 +315,12 @@ export function LoginForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          method: "email_code",
-          email: registerEmail,
+          method: "phone_code",
+          phone: registerPhone.trim(),
           code: registerCode,
           name,
           companyName,
-          phone: registerPhone,
+          email: registerEmail.trim(),
           password: registerPassword,
           inviteCode,
         }),
@@ -295,12 +348,64 @@ export function LoginForm({
             <input
               value={account}
               onChange={(e) => setAccount(e.target.value)}
-              placeholder="邮箱或手机号"
+              placeholder="手机号（或邮箱）"
+              type="text"
+              name="lexcheck-account"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
               className={inputCls}
             />
           </div>
 
-          {showPasswordField ? (
+          {isReset ? (
+            <>
+              <div className="flex gap-2">
+                <div className={`${inputWrapCls} flex-1`}>
+                  <KeyRound className={inputIconCls} aria-hidden />
+                  <input
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value)}
+                    placeholder="验证码"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    className={inputCls}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 shrink-0 px-4 text-sm"
+                  onClick={() => void requestLoginCode()}
+                  disabled={codeBusy || accountKind === "unknown"}
+                >
+                  {codeBusy ? "发送中…" : "获取验证码"}
+                </Button>
+              </div>
+              <div className={inputWrapCls}>
+                <Lock className={inputIconCls} aria-hidden />
+                <input
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="新密码（至少 6 位）"
+                  className={inputCls}
+                />
+              </div>
+              <div className={inputWrapCls}>
+                <Lock className={inputIconCls} aria-hidden />
+                <input
+                  value={resetPassword2}
+                  onChange={(e) => setResetPassword2(e.target.value)}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="再次输入新密码"
+                  className={inputCls}
+                />
+              </div>
+            </>
+          ) : showPasswordField ? (
             <div className={inputWrapCls}>
               <Lock className={inputIconCls} aria-hidden />
               <input
@@ -353,7 +458,7 @@ export function LoginForm({
                 type="button"
                 className="text-sm text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
                 onClick={() => {
-                  setLoginMethod("code");
+                  setLoginMethod("reset");
                   setErr(null);
                   setNotice(null);
                 }}
@@ -372,14 +477,14 @@ export function LoginForm({
                   setNotice(null);
                 }}
               >
-                密码登录
+                {isReset ? "返回登录" : "密码登录"}
               </button>
             </div>
           )}
 
-          <GlowBarButton onClick={() => void submitLogin()} disabled={busy}>
+          <GlowBarButton onClick={() => void (isReset ? submitReset() : submitLogin())} disabled={busy}>
             <span className="flex w-full items-center justify-between">
-              <span>{busy ? "处理中…" : "登录"}</span>
+              <span>{busy ? "处理中…" : isReset ? "重置密码" : "登录"}</span>
               <ArrowRight className="h-5 w-5" aria-hidden />
             </span>
           </GlowBarButton>
@@ -397,13 +502,14 @@ export function LoginForm({
       ) : (
         <>
           <label className="block space-y-1">
-            <span className="text-sm text-muted-foreground">邮箱</span>
+            <span className="text-sm text-muted-foreground">手机号</span>
             <div className="flex gap-2">
               <input
-                value={registerEmail}
-                onChange={(e) => setRegisterEmail(e.target.value)}
-                placeholder="请输入邮箱地址"
-                inputMode="email"
+                value={registerPhone}
+                onChange={(e) => setRegisterPhone(e.target.value)}
+                placeholder="请输入手机号"
+                inputMode="numeric"
+                autoComplete="off"
                 className={plainInputCls}
               />
               <Button
@@ -411,7 +517,7 @@ export function LoginForm({
                 variant="outline"
                 className="h-10 shrink-0 px-3 text-sm"
                 onClick={() => void requestRegisterCode()}
-                disabled={codeBusy || !registerEmail.trim()}
+                disabled={codeBusy || !registerPhone.trim()}
               >
                 {codeBusy ? "请求中…" : "获取验证码"}
               </Button>
@@ -428,16 +534,7 @@ export function LoginForm({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-sm text-muted-foreground">手机号（选填）</span>
-            <input
-              value={registerPhone}
-              onChange={(e) => setRegisterPhone(e.target.value)}
-              inputMode="numeric"
-              className={plainInputCls}
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-sm text-muted-foreground">设置密码（选填，留空则只能用验证码登录，可稍后在个人资料里补设）</span>
+            <span className="text-sm text-muted-foreground">设置密码（选填，留空则首次登录后需设置）</span>
             <input
               value={registerPassword}
               onChange={(e) => setRegisterPassword(e.target.value)}
@@ -454,6 +551,16 @@ export function LoginForm({
           <label className="block space-y-1">
             <span className="text-sm text-muted-foreground">公司名称</span>
             <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} className={plainInputCls} />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-sm text-muted-foreground">邮箱（选填）</span>
+            <input
+              value={registerEmail}
+              onChange={(e) => setRegisterEmail(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              className={plainInputCls}
+            />
           </label>
           {requireInviteCode ? (
             <label className="block space-y-1">

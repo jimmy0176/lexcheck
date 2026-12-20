@@ -31,14 +31,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (typeof body.isAdmin === "boolean") data.isAdmin = body.isAdmin;
     if (typeof body.email === "string") {
       const email = body.email.trim();
-      if (!email || !isValidEmail(email)) {
-        return NextResponse.json({ error: "bad_request", message: "请输入正确的邮箱地址" }, { status: 400 });
+      if (email) {
+        if (!isValidEmail(email)) {
+          return NextResponse.json({ error: "bad_request", message: "邮箱格式不正确" }, { status: 400 });
+        }
+        const taken = await prisma.user.findUnique({ where: { email } });
+        if (taken && taken.id !== id) {
+          return NextResponse.json({ error: "conflict", message: "该邮箱已被其他账号使用" }, { status: 409 });
+        }
       }
-      const taken = await prisma.user.findUnique({ where: { email } });
-      if (taken && taken.id !== id) {
-        return NextResponse.json({ error: "conflict", message: "该邮箱已被其他账号使用" }, { status: 409 });
-      }
-      data.email = email;
+      data.email = email || null;
     }
     if (typeof body.phone === "string") {
       const phone = body.phone.trim();

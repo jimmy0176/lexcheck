@@ -184,12 +184,32 @@ export async function POST(req: Request) {
       if (!name || !companyName) {
         return NextResponse.json({ error: "bad_request", message: "请填写姓名和公司名称" }, { status: 400 });
       }
+      const password = (body.password ?? "").trim();
+      if (password && password.length < 6) {
+        return NextResponse.json({ error: "bad_request", message: "密码至少 6 位" }, { status: 400 });
+      }
+      const email = (body.email ?? "").trim();
+      if (email) {
+        if (!isValidEmail(email)) {
+          return NextResponse.json({ error: "bad_request", message: "邮箱格式不正确" }, { status: 400 });
+        }
+        if (await prisma.user.findUnique({ where: { email } })) {
+          return NextResponse.json({ error: "conflict", message: "该邮箱已被其他账号使用" }, { status: 409 });
+        }
+      }
       // 表单校验全部通过后才消费一次性验证码，避免注定失败的请求烧掉验证码
       if (smsOn && !(await checkVerificationSms(phone, code))) {
         return NextResponse.json({ error: "bad_code", message: "验证码错误或已过期" }, { status: 400 });
       }
       const created = await prisma.user.create({
-        data: { phone, role: "client", name, companyName },
+        data: {
+          phone,
+          email: email || null,
+          role: "client",
+          name,
+          companyName,
+          passwordHash: password ? hashPassword(password) : null,
+        },
       });
       userId = created.id;
     }

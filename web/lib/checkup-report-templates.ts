@@ -221,7 +221,7 @@ export function ensureTemplatesSeeded(token: string) {
 }
 
 export type ResolvedTemplate = {
-  /** 当前启用的模版；null 表示没有可用模版，已退回中参与度内置默认版 */
+  /** 当前启用的模版；null 表示没有可用模版（用户删光了或未启用），此时不能生成，需先到 AI配置 新建并启用 */
   template: ReportTemplate | null;
   mode: ReportMode;
   text: string;

@@ -13,6 +13,7 @@ export async function GET() {
       isAdmin: user.isAdmin,
       name: user.name,
       companyName: user.companyName,
+      hasPassword: Boolean(user.passwordHash),
     },
   });
 }

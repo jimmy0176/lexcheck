@@ -128,12 +128,12 @@ export function ClientConfigPanel() {
           <h2 className="text-sm font-medium">新建客户账号</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="text-xs text-muted-foreground">邮箱</label>
-              <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className={inputCls} />
+              <label className="text-xs text-muted-foreground">手机号</label>
+              <input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className="text-xs text-muted-foreground">手机号（可选）</label>
-              <input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className={inputCls} />
+              <label className="text-xs text-muted-foreground">邮箱（可选）</label>
+              <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className={inputCls} />
             </div>
             <div>
               <label className="text-xs text-muted-foreground">联系人姓名</label>
