@@ -193,7 +193,6 @@ export default async function LawyerLexcheckPage({
             : `/lawyer/checkups/lexcheck?view=${item.view}`,
       })),
     },
-    { key: "dd-report", label: "尽调报告", active: false, href: "/lawyer/checkups/dd-report", children: [] },
     { key: "clients", label: "客户管理", active: false, href: "/lawyer/clients", children: [] },
   ];
 
@@ -228,7 +227,7 @@ export default async function LawyerLexcheckPage({
                     <div className="p-4 text-sm text-muted-foreground">暂无数据。</div>
                   )
                 ) : view === "questionnaire-config" ? (
-                  <QuestionnaireConfigPanel initialTab={resolved?.tab === "proxy" ? "proxy" : undefined} />
+                  <QuestionnaireConfigPanel initialTab={resolved?.tab === "proxy" || resolved?.tab === "collected" ? resolved.tab : undefined} />
                 ) : view === "llm-settings" ? (
                   <LlmSettingsPanel />
                 ) : view === "help" ? (

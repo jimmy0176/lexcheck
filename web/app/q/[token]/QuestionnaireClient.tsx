@@ -78,6 +78,7 @@ export function QuestionnaireClient({
   defaultContactName = "",
   defaultContactPhone = "",
   proxyBackHref,
+  lawyerEditSubmitted = false,
 }: {
   token: string;
   /** 客户账号资料里的公司名/姓名/电话，问卷草稿对应字段为空时用作默认值 */
@@ -86,6 +87,8 @@ export function QuestionnaireClient({
   defaultContactPhone?: string;
   /** 律师代填时的返回地址；有值即表示当前是律师在替客户填写 */
   proxyBackHref?: string;
+  /** 律师编辑已收集（已提交）的问卷：解除只读，只提供保存，不重新提交 */
+  lawyerEditSubmitted?: boolean;
 }) {
   const [config, setConfig] = useState<QuestionnaireConfig | null>(null);
   const [companyName, setCompanyName] = useState("");
@@ -255,7 +258,7 @@ export function QuestionnaireClient({
   }
 
   function setAnswer(qid: string, value: Answers[string]) {
-    if (submittedAt) return;
+    if (submittedAt && !lawyerEditSubmitted) return;
     setAnswers((prev) => {
       const next = { ...prev, [qid]: value };
       scheduleSave(companyName, contactName, contactPhone, next);
@@ -264,19 +267,19 @@ export function QuestionnaireClient({
   }
 
   function onCompanyNameChange(value: string) {
-    if (submittedAt) return;
+    if (submittedAt && !lawyerEditSubmitted) return;
     setCompanyName(value);
     scheduleSave(value, contactName, contactPhone, answers);
   }
 
   function onContactNameChange(value: string) {
-    if (submittedAt) return;
+    if (submittedAt && !lawyerEditSubmitted) return;
     setContactName(value);
     scheduleSave(companyName, value, contactPhone, answers);
   }
 
   function onContactPhoneChange(value: string) {
-    if (submittedAt) return;
+    if (submittedAt && !lawyerEditSubmitted) return;
     setContactPhone(value);
     scheduleSave(companyName, contactName, value, answers);
   }
@@ -323,7 +326,7 @@ export function QuestionnaireClient({
     );
   }
 
-  const readonly = !!submittedAt;
+  const readonly = !!submittedAt && !lawyerEditSubmitted;
   function scrollToSection(sectionId: string) {
     const target = document.getElementById(`section-${sectionId}`);
     if (!target) return;
@@ -383,9 +386,9 @@ export function QuestionnaireClient({
             {proxyBackHref ? (
               <div className="flex items-center gap-3 text-sm">
                 <a href={proxyBackHref} className="text-primary underline underline-offset-4">
-                  ← 返回问卷代填
+                  {lawyerEditSubmitted ? "← 返回已收集" : "← 返回问卷代填"}
                 </a>
-                <Badge variant="secondary">律师代填中</Badge>
+                <Badge variant="secondary">{lawyerEditSubmitted ? "律师编辑已收集问卷" : "律师代填中"}</Badge>
               </div>
             ) : (
               <div className="text-sm text-muted-foreground">客户问卷</div>
@@ -656,10 +659,10 @@ export function QuestionnaireClient({
                     }
                   }}
                 >
-                  暂存
+                  {lawyerEditSubmitted ? "保存修改" : "暂存"}
                 </Button>
                 <Button
-                  className="w-full"
+                  className={lawyerEditSubmitted ? "hidden" : "w-full"}
                   disabled={readonly}
                   onClick={async () => {
                     try {
@@ -725,7 +728,7 @@ export function QuestionnaireClient({
                 >
                   提交
                 </Button>
-                {readonly && submittedAt && (
+                {submittedAt && (
                   <div className="pt-2 text-xs text-muted-foreground">
                     提交时间：{submittedAt.toLocaleString()}
                   </div>

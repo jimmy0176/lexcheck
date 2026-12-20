@@ -222,6 +222,9 @@ async function sectionTitleBlocks(title: string, style: "right" | "bar", bookmar
   ];
 }
 
+/** 手册素材图里八个章节的中文标题（股权按问卷写作"股权投融资"，图里已调整字序） */
+const ART_TITLES = ["人力资源", "股权投融资", "税收法律", "知识产权", "婚家传承", "国际商事", "商业刑事", "困境挽救"];
+
 async function moduleBlocks(section: Section, seq: number, bookmark: string, numArt: Uint8Array | null): Promise<Block[]> {
   const m = MODULE_TITLE.exec(section.title);
   const name = m?.[1]?.trim() || section.title;
@@ -238,31 +241,35 @@ async function moduleBlocks(section: Section, seq: number, bookmark: string, num
     rest.splice(firstIdx, 1);
   }
 
-  // 手册章节页的"01～08"是定制的窄体大数字，右下角与标题首字交错。素材图（num-01..08.png，取自手册）把
-  // 数字和标题首字做成一张图，交错效果已在图里；标题其余的字用正常文字紧接在后，基线与图片底部对齐。
-  // Word 对"负字距空格把文字拉回图片内部"这类做法不生效，所以不用字距去叠。
-  const art = numArt ? pngSize(numArt) : null;
-  const numRuns: Array<TextRun | ImageRun> = art
-    ? (() => {
-        const h = Math.round(82 * (art.height / 336)); // 数字本身高 ≈82px（≈61pt），图片多出的是底部留白
-        const w = Math.round((h * art.width) / art.height);
-        return bookmarked(
+  // 手册章节页的"01～08"是定制的窄体大数字，右下角与标题文字交错，右上角还有灰色英文小字。
+  // 素材图（num-01..08.png，取自手册）把"数字 + 中文标题 + 英文名"整块做成一张图，Word 里不再拼接文字，
+  // 避免不同电脑字体/行高差异导致错位。素材里的中文标题与问卷章节名一致才用图；
+  // 模板章节名被改过（与图不符）时退回成"橙色大数字 + 文字标题"。
+  const art = numArt && ART_TITLES[seq - 1] === name ? pngSize(numArt) : null;
+  const out: Block[] = [];
+  if (art) {
+    const h = Math.round(84 * (art.height / 346));
+    const w = Math.round((h * art.width) / art.height);
+    out.push(
+      new Paragraph({
+        spacing: { before: 600, after: 160 },
+        children: bookmarked(
           bookmark,
           new ImageRun({ type: "png", data: numArt!, transformation: { width: w, height: h } }) as unknown as TextRun
-        );
-      })()
-    : bookmarked(bookmark, new TextRun({ text: numText, bold: true, color: ORANGE, size: 132, font: { name: "Arial" } }));
-  const titleFont = { ascii: "DengXian Light", hAnsi: "DengXian Light", eastAsia: "等线 Light", cs: "DengXian Light" };
-  const titleText = art ? Array.from(name).slice(1).join("") : name;
-  const out: Block[] = [
-    new Paragraph({
-      spacing: { before: 600, after: 60 },
-      children: [
-        ...numRuns,
-        new TextRun({ text: titleText, color: ORANGE, size: art ? 46 : 52, font: art ? titleFont : undefined, characterSpacing: art ? 30 : undefined, position: art ? "6pt" : undefined }),
-      ],
-    }),
-  ];
+        ),
+      })
+    );
+  } else {
+    out.push(
+      new Paragraph({
+        spacing: { before: 600, after: 60 },
+        children: [
+          ...bookmarked(bookmark, new TextRun({ text: numText, bold: true, color: ORANGE, size: 132, font: { name: "Arial" } })),
+          new TextRun({ text: name, color: ORANGE, size: 52 }),
+        ],
+      })
+    );
+  }
   if (meta) {
     out.push(
       new Paragraph({

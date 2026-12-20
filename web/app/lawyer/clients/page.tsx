@@ -17,7 +17,6 @@ const navGroups: LawyerWorkbenchNavGroup[] = [
       href: `/lawyer/checkups/lexcheck?view=${item.view}`,
     })),
   },
-  { key: "dd-report", label: "尽调报告", active: false, href: "/lawyer/checkups/dd-report", children: [] },
   { key: "clients", label: "客户管理", active: true, href: "/lawyer/clients", children: [] },
 ];
 

@@ -4,10 +4,13 @@ import { QuestionnaireClient } from "./QuestionnaireClient";
 
 export default async function QuestionnairePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams?: Promise<{ edit?: string }>;
 }) {
   const { token } = await params;
+  const sp = searchParams ? await searchParams : undefined;
 
   const user = await getSessionUser();
   if (!user) {
@@ -37,13 +40,21 @@ export default async function QuestionnairePage({
     );
   }
 
+  // 律师从"已收集"点编辑进入：已提交的问卷也允许修改并保存（状态仍是已提交）
+  const editSubmitted = isLawyer && sp?.edit === "1";
+
   return (
     <QuestionnaireClient
       token={token}
       defaultCompanyName={(isLawyer ? checkup?.client?.companyName : user.companyName) ?? ""}
       defaultContactName={(isLawyer ? checkup?.client?.name : user.name) ?? ""}
       defaultContactPhone={(isLawyer ? checkup?.client?.phone : user.phone) ?? ""}
-      proxyBackHref={isLawyer ? "/lawyer/checkups/lexcheck?view=questionnaire-config&tab=proxy" : undefined}
+      proxyBackHref={
+        isLawyer
+          ? `/lawyer/checkups/lexcheck?view=questionnaire-config&tab=${editSubmitted ? "collected" : "proxy"}`
+          : undefined
+      }
+      lawyerEditSubmitted={editSubmitted}
     />
   );
 }

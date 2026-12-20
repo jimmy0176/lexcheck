@@ -902,14 +902,22 @@ export function QuestionnaireConfigPanel({ initialTab }: { initialTab?: ActiveTa
                         {item.submittedAt ? new Date(item.submittedAt).toLocaleString() : "—"}
                       </td>
                       <td className="px-3 py-2">
-                        <button
-                          type="button"
-                          className="text-destructive underline underline-offset-2 disabled:opacity-50"
-                          disabled={deletingToken === item.token}
-                          onClick={() => void deleteCollected(item)}
-                        >
-                          {deletingToken === item.token ? "删除中…" : "删除"}
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <a
+                            href={`/q/${item.token}?edit=1`}
+                            className="text-primary underline underline-offset-2"
+                          >
+                            编辑
+                          </a>
+                          <button
+                            type="button"
+                            className="text-destructive underline underline-offset-2 disabled:opacity-50"
+                            disabled={deletingToken === item.token}
+                            onClick={() => void deleteCollected(item)}
+                          >
+                            {deletingToken === item.token ? "删除中…" : "删除"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
