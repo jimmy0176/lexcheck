@@ -33,6 +33,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     return NextResponse.json({ error: "bad_request", message: "请先保存报告后再发送" }, { status: 400 });
   }
 
+  if (!checkup.workspace?.finalReport?.finalizedAt) {
+    return NextResponse.json({ error: "bad_request", message: "报告尚未定稿，定稿后才能发送给客户" }, { status: 400 });
+  }
+
   const to = (body.to ?? "").trim() || checkup.client?.email?.trim() || "";
   if (!isValidEmail(to)) {
     return NextResponse.json({ error: "bad_request", message: "请填写正确的收件邮箱" }, { status: 400 });

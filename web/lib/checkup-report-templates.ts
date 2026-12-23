@@ -24,7 +24,7 @@ export const REPORT_MODE_META: Record<
     sectionKey: CHECKUP_REPORT_CONCAT_SECTION_KEY,
     level: "低",
     label: "低参与度",
-    desc: "各模块的风险与建议按问卷预设文案直接拼装，大模型只写报告摘要和整改顺序建议，最稳定可控。",
+    desc: "各模块的风险与建议按问卷预设文案直接拼装，大模型只写报告摘要和整改建议，最稳定可控。",
   },
   fusion: {
     sectionKey: CHECKUP_REPORT_FUSION_SECTION_KEY,

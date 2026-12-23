@@ -59,7 +59,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ token:
   if (!lawyer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const { token } = await params;
-  const body = (await req.json()) as { finalize?: boolean; issuers?: unknown };
+  const body = (await req.json()) as { finalize?: boolean; confirmed?: boolean; issuers?: unknown };
+  if (body.finalize && body.confirmed !== true) {
+    return NextResponse.json({ error: "bad_request", message: "定稿前须由报告出具人确认已核对报告全部内容" }, { status: 400 });
+  }
   const issuers = body.finalize ? normalizeIssuers(body.issuers) : null;
 
   const workspace = await loadWorkspace(token);

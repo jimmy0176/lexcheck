@@ -28,8 +28,9 @@ import {
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
+import * as DOCX from "docx";
+import { loadDraftWatermark, watermarkParagraph } from "@/lib/report-docx-watermark";
 import { blockToDocx, phrasingToPlain, phrasingToRuns } from "@/lib/quick-exam-markdown-docx";
-import { REPORT_FIRM_NAME } from "@/lib/report-layouts";
 
 /**
  * 「1+N 手册风」版式：参照《1+N 法律顾问赋能手册》——橙色封面、委托方信息页、目录页、
@@ -40,7 +41,7 @@ import { REPORT_FIRM_NAME } from "@/lib/report-layouts";
 const ORANGE = "E95513";
 const INK = "3A3A3A";
 const GRAY = "8C8C8C";
-const FONT = { ascii: "DengXian", hAnsi: "DengXian", eastAsia: "等线", cs: "DengXian" };
+const FONT = { ascii: "楷体", hAnsi: "楷体", eastAsia: "楷体", cs: "楷体" };
 const BODY_INDENT = 1700; // 正文左缩进（摘要、三方背景、各模块统一），对应手册里正文栏靠右的版心
 const ISSUER_COLOR = "ED7742";
 const BODY_SIZE = 28; // 四号（14pt），目录/委托方信息/打分等也统一使用
@@ -91,7 +92,9 @@ function parseSections(markdown: string): { preamble: Content[]; sections: Secti
   const sections: Section[] = [];
   for (const node of tree.children as Content[]) {
     if (node.type === "heading" && node.depth === 2) {
-      sections.push({ title: phrasingToPlain(node.children as PhrasingContent[]).trim(), blocks: [] });
+      const raw = phrasingToPlain(node.children as PhrasingContent[]).trim();
+      // 旧版报告里叫"重点整改顺序建议"，统一显示为"重点整改建议"
+      sections.push({ title: raw === "重点整改顺序建议" ? "重点整改建议" : raw, blocks: [] });
     } else if (sections.length === 0) {
       preamble.push(node);
     } else {
@@ -204,7 +207,7 @@ async function sectionTitleBlocks(title: string, style: "right" | "bar", bookmar
     return [
       new Paragraph({
         alignment: AlignmentType.RIGHT,
-        spacing: { before: 4800, after: 1500 },
+        spacing: { before: 2400, after: 900 },
         children: mark(new TextRun({ text: title, size: 52, color: "1A1A1A", characterSpacing: 40 })),
       }),
     ];
@@ -320,7 +323,7 @@ async function contentsPage(items: Array<{ label: string; bookmark: string; page
                   spacing: { before: 0, after: 80 },
                   indent: { left: TOC_BAR_INDENT, right: TOC_BAR_INDENT },
                   border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: ORANGE, space: 4 } },
-                  children: [new SimpleField(`PAGEREF ${items[idx]!.bookmark} \\h \\# "00"`, String(items[idx]!.page).padStart(2, "0"))],
+                  children: [new SimpleField(`PAGEREF ${items[idx]!.bookmark} \\# "00" \\h`, String(items[idx]!.page).padStart(2, "0"))],
                 }),
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
@@ -346,16 +349,6 @@ async function contentsPage(items: Array<{ label: string; bookmark: string; page
       rows,
     }),
   ];
-}
-
-async function infoPage(companyName: string, issueDate: string): Promise<Block[]> {
-  const line = (label: string, value: string, before: number) =>
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before, after: 0, line: 420, lineRule: "auto" },
-      children: [new TextRun({ text: `${label}：${value}`, size: BODY_SIZE, color: "1A1A1A" })],
-    });
-  return [line("委托方", companyName, 6200), line("出具单位", REPORT_FIRM_NAME, 120), line("出具日期", issueDate, 120)];
 }
 
 async function floatingFullPage(data: Uint8Array): Promise<Block> {
@@ -440,7 +433,7 @@ function blockLines(node: Content): number {
 
 /** 估算一个章节占几页：标题区的固定占位 + 正文行数，每章另起一页。 */
 function estimateSectionPages(section: Section, kind: "module" | "right" | "bar"): number {
-  const head = kind === "module" ? 6 : kind === "right" ? 11 : 6;
+  const head = kind === "module" ? 6 : kind === "right" ? 7 : 6;
   const lines = head + section.blocks.reduce((n, b) => n + blockLines(b), 0);
   return Math.max(1, Math.ceil(lines / LINES_PER_PAGE));
 }
@@ -449,12 +442,15 @@ function estimateSectionPages(section: Section, kind: "module" | "right" | "bar"
 
 export async function buildBrandReportDocument(
   markdown: string,
-  opts: { companyName: string; issueDate: Date; issuers?: ReportIssuer[] }
+  opts: { companyName: string; issueDate: Date; issuers?: ReportIssuer[]; draft?: boolean }
 ) {
 
   const { preamble, sections: parsed } = parseSections(markdown);
   // 手册顺序：摘要 → 三方背景信息 → 各模块 → 整改建议 → 免责声明；报告里三方背景原本排在摘要前，这里对调
   const sections = [...parsed];
+  // 免责声明不放在正文末尾，而是单独一页放在目录之前（客户试用后的调整）
+  const disclaimerIdx = sections.findIndex((s) => s.title === "免责声明");
+  const disclaimer = disclaimerIdx >= 0 ? sections.splice(disclaimerIdx, 1)[0]! : null;
   const si = sections.findIndex((s) => isSummary(s.title));
   const ti = sections.findIndex((s) => isThirdParty(s.title));
   if (si >= 0 && ti >= 0 && ti < si) {
@@ -476,9 +472,6 @@ export async function buildBrandReportDocument(
 
   // 章节大数字素材 num-01..08.png（取自手册，与问卷八个章节一一对应）；缺失时回退为文字数字
   const numArts = await Promise.all(Array.from({ length: 8 }, (_, i) => loadAsset(`num-${String(i + 1).padStart(2, "0")}.png`)));
-
-  const d = opts.issueDate;
-  const issueDate = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 
   // 每个章节单独一个 Word 节（新起一页），避免用"段前分页"格式（Word 里会显示成左侧的小黑点）
   const groups: Block[][] = [];
@@ -511,23 +504,31 @@ export async function buildBrandReportDocument(
   }
   if (groups.length === 0) groups.push(await renderBlocks(preamble, BODY_INDENT));
 
-  const header = new Header({
-    children: [
-      new Paragraph({
-        tabStops: [{ type: TabStopType.RIGHT, position: 9500 }],
-        border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "BFBFBF", space: 4 } },
-        spacing: { after: 0 },
-        children: [
-          new TextRun({ text: "1+N", bold: true, size: 14, color: "1A1A1A", font: { name: "Arial" } }),
-          new TextRun({ text: " Corporate Legal Health Check Report", size: 14, color: "595959", font: { name: "Arial" } }),
-          new TextRun({ text: "\t" }),
-          ...(logoBytes
-            ? [new ImageRun({ type: "png", data: logoBytes, transformation: { width: 62, height: 12.5 } })]
-            : []),
-        ],
-      }),
-    ],
-  });
+  const disclaimerBlocks: Block[] = disclaimer
+    ? [...(await sectionTitleBlocks(disclaimer.title, "bar", "sec_disclaimer")), ...(await renderBlocks(disclaimer.blocks, BODY_INDENT))]
+    : [];
+
+  const wmBytes = opts.draft ? await loadDraftWatermark() : null;
+  const wm = () => (wmBytes ? [watermarkParagraph(DOCX, wmBytes)] : []);
+  const makeHeader = () =>
+    new Header({
+      children: [
+        new Paragraph({
+          tabStops: [{ type: TabStopType.RIGHT, position: 9500 }],
+          border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "BFBFBF", space: 4 } },
+          spacing: { after: 0 },
+          children: [
+            new TextRun({ text: "1+N", bold: true, size: 14, color: "1A1A1A", font: { name: "Arial" } }),
+            new TextRun({ text: " Corporate Legal Health Check Report", size: 14, color: "595959", font: { name: "Arial" } }),
+            new TextRun({ text: "\t" }),
+            ...(logoBytes
+              ? [new ImageRun({ type: "png", data: logoBytes, transformation: { width: 62, height: 12.5 } })]
+              : []),
+          ],
+        }),
+        ...wm(),
+      ],
+    });
   const footer = new Footer({
     children: [
       new Paragraph({
@@ -537,9 +538,11 @@ export async function buildBrandReportDocument(
     ],
   });
 
-  const blankHeader = new Header({ children: [new Paragraph({ children: [] })] });
-  const blankFooter = new Footer({ children: [new Paragraph({ children: [] })] });
-  const noChrome = { headers: { default: blankHeader }, footers: { default: blankFooter } };
+  // 无页眉页脚的页（封面、免责声明、出具人、封底）：草稿时页眉里只放水印；每节各用一个新实例
+  const blankHeader = () => new Header({ children: [new Paragraph({ children: [] }), ...wm()] });
+  const blankFooter = () => new Footer({ children: [new Paragraph({ children: [] })] });
+  const noChrome = () => ({ headers: { default: blankHeader() }, footers: { default: blankFooter() } });
+  const wmOnly = () => (wmBytes ? { headers: { default: blankHeader() } } : {});
   const page = (margin: { top: number; bottom: number; left: number; right: number }, extra: object = {}) => ({
     page: { margin, ...extra },
   });
@@ -571,20 +574,28 @@ export async function buildBrandReportDocument(
     sections: [
       {
         properties: page(full),
+        ...wmOnly(),
         children: coverBytes ? [await floatingFullPage(coverBytes)] : [new Paragraph({ children: [new TextRun({ text: "企业法律顾问体检报告", size: 56, bold: true })] })],
       },
-      { properties: page({ top: 1440, bottom: 1440, left: 1702, right: 1702 }), children: await infoPage(opts.companyName, issueDate) },
-      { properties: page({ top: 1440, bottom: 1440, left: 1202, right: 1202 }), children: await contentsPage(tocItems) },
+      ...(disclaimerBlocks.length
+        ? [{ properties: page({ top: 1440, bottom: 1440, left: 1202, right: 1202 }), ...wmOnly(), children: disclaimerBlocks }]
+        : []),
+      { properties: page({ top: 1440, bottom: 1440, left: 1202, right: 1202 }), ...wmOnly(), children: await contentsPage(tocItems) },
       ...groups.map((children, i) => ({
         properties: page({ top: 1700, bottom: 1300, left: 1202, right: 1202 }, i === 0 ? { pageNumbers: { start: 1 } } : {}),
         // 页眉页脚只在第一个正文节声明，后面的节自动沿用
-        ...(i === 0 ? { headers: { default: header }, footers: { default: footer } } : {}),
+        // 草稿时每个节都要自带页眉（水印），否则后面的节不继承水印
+        ...(i === 0
+          ? { headers: { default: makeHeader() }, footers: { default: footer } }
+          : wmBytes
+            ? { headers: { default: makeHeader() } }
+            : {}),
         children,
       })),
-      { properties: page({ top: 1440, bottom: 1440, left: 1702, right: 1702 }), ...noChrome, children: await issuerPage(markBytes, opts.issuers ?? []) },
+      { properties: page({ top: 1440, bottom: 1440, left: 1702, right: 1702 }), ...noChrome(), children: await issuerPage(markBytes, opts.issuers ?? []) },
       {
         properties: page(full),
-        ...noChrome,
+        ...noChrome(),
         children: orangeBytes ? [await floatingFullPage(orangeBytes)] : [new Paragraph({ children: [] })],
       },
     ],

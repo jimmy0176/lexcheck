@@ -269,7 +269,7 @@ function coerceToText(v: unknown): string {
 }
 
 const NO_AI_NOTICE =
-  "当前律师账号、管理员共用 Key、共用备用 Key 均不可用，本报告未调用大模型，仅按问卷答案与预设风险/建议文案自动拼装，不含摘要与整改顺序建议，请人工补充。";
+  "当前律师账号、管理员共用 Key、共用备用 Key 均不可用，本报告未调用大模型，仅按问卷答案与预设风险/建议文案自动拼装，不含摘要与整改建议，请人工补充。";
 
 /**
  * 高级模式返回一整段 Markdown，无结构化字段可核对，只做粗粒度完整性检查：
@@ -548,7 +548,7 @@ export async function generateCheckupReport(opts: {
     degraded = true;
   }
   if (!actionPlan) {
-    actionPlan = "（未生成整改顺序建议，请参考各模块优先级自行安排处理顺序。）";
+    actionPlan = "（未生成整改建议，请参考各模块优先级自行安排处理顺序。）";
     degraded = true;
   }
 
@@ -572,7 +572,7 @@ export async function generateCheckupReport(opts: {
     "",
     modulesMarkdown,
     "",
-    "## 重点整改顺序建议",
+    "## 重点整改建议",
     "",
     actionPlan,
     "",

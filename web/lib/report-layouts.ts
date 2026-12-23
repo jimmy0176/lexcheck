@@ -4,7 +4,7 @@ export type ReportLayoutId = "brand" | "classic" | "navy" | "orange";
 export const DEFAULT_REPORT_LAYOUT: ReportLayoutId = "brand";
 
 /** 各版式统一使用的落款名称。 */
-export const REPORT_FIRM_NAME = "江苏剑桥颐华（苏州）律师事务所";
+export const REPORT_FIRM_NAME = "江苏剑桥颐华律师事务所";
 
 export const REPORT_LAYOUTS: Array<{ id: ReportLayoutId; label: string; description: string }> = [
   { id: "brand", label: "1+N 手册风（默认）", description: "参照《1+N 法律顾问赋能手册》：橙色封面、目录页、模块大序号页、报告出具人页与橙色封底。" },

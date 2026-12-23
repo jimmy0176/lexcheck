@@ -332,7 +332,7 @@ export function CheckupReportPanel({
       reportMode === "advanced"
         ? `正在综合问卷作答内容（已作答 ${answeredQuestions}/${totalQuestions} 题）、客户自述与三方报告，交给大模型撰写完整报告正文…`
         : `正在按问卷作答内容（已作答 ${answeredQuestions}/${totalQuestions} 题）拼装风险与建议…`;
-    const lateStageLabel = reportMode === "advanced" ? null : "正在调用大模型生成开头概述与整改顺序建议…";
+    const lateStageLabel = reportMode === "advanced" ? null : "正在调用大模型生成开头概述与整改建议…";
     stageTimersRef.current = [
       window.setTimeout(() => setGenStage(midStageLabel), 500),
       ...(lateStageLabel ? [window.setTimeout(() => setGenStage(lateStageLabel), 1800)] : []),
@@ -439,8 +439,8 @@ export function CheckupReportPanel({
         ? new Date(runDetail.endedAt)
         : new Date();
     try {
-      await downloadQuickExamDocx(text, base, generatedAt, companyName, token);
-      setMsg("Word 已导出");
+      await downloadQuickExamDocx(text, base, generatedAt, companyName, token, !finalizedAt);
+      setMsg(finalizedAt ? "Word 已导出" : "已导出草稿版 Word（带「非正式版」水印），定稿后可导出正式版");
     } catch (e) {
       setErr(String(e));
     }
@@ -454,8 +454,8 @@ export function CheckupReportPanel({
     }
     setErr(null);
     const base = companyName?.trim() || `体检报告-${token.slice(0, 8)}`;
-    downloadQuickExamMarkdown(text, base);
-    setMsg("Markdown 已导出");
+    downloadQuickExamMarkdown(text, base, !finalizedAt);
+    setMsg(finalizedAt ? "Markdown 已导出" : "已导出草稿版 Markdown（文首标注非正式版）");
   }
 
   async function saveReport() {
@@ -492,6 +492,7 @@ export function CheckupReportPanel({
 
   type IssuerRow = { key: number; name: string; phone: string };
   const [issuerDialogOpen, setIssuerDialogOpen] = useState(false);
+  const [finalizeConfirmed, setFinalizeConfirmed] = useState(false);
   const [issuerRows, setIssuerRows] = useState<IssuerRow[]>([]);
   const issuerKeyRef = useRef(0);
   const nextIssuerKey = () => (issuerKeyRef.current += 1);
@@ -514,6 +515,7 @@ export function CheckupReportPanel({
       // 读取失败时给一行空白，律师手动填写
     }
     setIssuerRows(rows);
+    setFinalizeConfirmed(false);
     setIssuerDialogOpen(true);
   }
 
@@ -528,6 +530,7 @@ export function CheckupReportPanel({
   }
 
   async function confirmFinalize() {
+    if (!finalizeConfirmed) return;
     const issuers = issuerRows
       .map((r) => ({ name: r.name.trim(), phone: r.phone.trim() }))
       .filter((r) => r.name || r.phone);
@@ -543,7 +546,7 @@ export function CheckupReportPanel({
       const res = await fetch(`/api/lawyer/checkups/${encodeURIComponent(token)}/report`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ finalize: next, ...(issuers ? { issuers } : {}) }),
+        body: JSON.stringify({ finalize: next, ...(next ? { confirmed: true } : {}), ...(issuers ? { issuers } : {}) }),
       });
       const json = (await res.json()) as { ok?: boolean; finalizedAt?: string | null; message?: string };
       if (!res.ok || !json.ok) throw new Error(json.message ?? "操作失败");
@@ -655,11 +658,25 @@ export function CheckupReportPanel({
               <Plus className="size-4" />
               添加一行
             </button>
-            <div className="mt-5 flex justify-end gap-2">
+            <label className="mt-4 flex cursor-pointer items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm leading-relaxed">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 shrink-0 accent-[var(--primary)]"
+                checked={finalizeConfirmed}
+                onChange={(e) => setFinalizeConfirmed(e.target.checked)}
+              />
+              <span>
+                本人作为报告出具人，已完整阅读并核对本报告全部内容，必要的修改已完成，确认报告内容准确无误，同意据此定稿并向客户披露。
+              </span>
+            </label>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              未定稿的报告只能导出带「非正式版 · 草稿」水印的版本，且不能发送给客户。
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setIssuerDialogOpen(false)}>
                 取消
               </Button>
-              <Button type="button" size="sm" onClick={() => void confirmFinalize()}>
+              <Button type="button" size="sm" disabled={!finalizeConfirmed} onClick={() => void confirmFinalize()}>
                 确认并定稿
               </Button>
             </div>
@@ -934,6 +951,8 @@ export function CheckupReportPanel({
                       size="sm"
                       variant="outline"
                       className="h-9 text-sm"
+                      disabled={!finalizedAt}
+                      title={finalizedAt ? undefined : "报告定稿后才能发送给客户"}
                       onClick={() => setShowSendPanel((v) => !v)}
                     >
                       发送客户邮箱

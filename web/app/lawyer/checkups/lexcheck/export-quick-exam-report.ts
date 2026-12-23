@@ -24,8 +24,9 @@ function timeSuffix(d: Date) {
   return `_${mm}-${dd}_${hh}-${min}`;
 }
 
-export function downloadQuickExamMarkdown(text: string, baseName: string) {
-  const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+export function downloadQuickExamMarkdown(text: string, baseName: string, draft = false) {
+  const body = draft ? `> 【非正式版 · 草稿】本报告尚未经出具律师定稿确认，请勿对外提供。\n\n${text}` : text;
+  const blob = new Blob([body], { type: "text/markdown;charset=utf-8" });
   triggerDownload(blob, `${safeBaseName(baseName)}.md`);
 }
 
@@ -34,7 +35,9 @@ export async function downloadQuickExamDocx(
   baseName: string,
   generatedAt: Date = new Date(),
   companyName?: string | null,
-  token?: string
+  token?: string,
+  /** 未定稿时为 true：每页带「非正式版 · 草稿」水印 */
+  draft = false
 ) {
   const { Packer } = await import("docx");
   const res = await fetch("/api/lawyer/me/report-layout");
@@ -60,9 +63,10 @@ export async function downloadQuickExamDocx(
     companyName,
     issueDate: generatedAt,
     layout: parseReportLayout(layout),
+    draft,
   });
   const blob = await Packer.toBlob(doc);
-  triggerDownload(blob, `${safeBaseName(baseName)}${timeSuffix(generatedAt)}.docx`);
+  triggerDownload(blob, `${safeBaseName(baseName)}${timeSuffix(generatedAt)}${draft ? "_草稿" : ""}.docx`);
 }
 
 /** 将报告区域截图为多页 PDF（支持中文显示） */

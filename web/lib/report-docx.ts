@@ -1,6 +1,7 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from "docx";
 import { markdownToDocxChildren } from "@/lib/quick-exam-markdown-docx";
 import { buildBrandReportDocument, type ReportIssuer } from "@/lib/report-docx-brand";
+import { loadDraftWatermark, watermarkParagraph } from "@/lib/report-docx-watermark";
 import { markdownToFormalDocxChildren } from "@/lib/report-docx-formal-body";
 import { DEFAULT_REPORT_LAYOUT, REPORT_FIRM_NAME, type ReportLayoutId } from "@/lib/report-layouts";
 
@@ -268,16 +269,21 @@ export function fixGfmTablesForDocx(md: string): string {
  */
 export async function buildReportDocxDocument(
   text: string,
-  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId; issuers?: ReportIssuer[] } = {}
+  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId; issuers?: ReportIssuer[]; draft?: boolean } = {}
 ) {
   if ((opts.layout ?? DEFAULT_REPORT_LAYOUT) === "brand") {
     return buildBrandReportDocument(fixGfmTablesForDocx(text), {
       companyName: opts.companyName?.trim() || "（未填写公司名称）",
       issueDate: opts.issueDate ?? new Date(),
       issuers: opts.issuers,
+      draft: opts.draft,
     });
   }
-  const { Document, Footer, PageNumber, Paragraph, TextRun, AlignmentType } = await import("docx");
+  const docx = await import("docx");
+  const { Document, Footer, Header, PageNumber, Paragraph, TextRun, AlignmentType } = docx;
+  const wmBytes = opts.draft ? await loadDraftWatermark() : null;
+  // 草稿水印放页眉；封面和正文是两个节，各用一个新页眉实例
+  const wmHeader = () => (wmBytes ? { headers: { default: new Header({ children: [watermarkParagraph(docx, wmBytes)] }) } } : {});
   const layout = opts.layout ?? DEFAULT_REPORT_LAYOUT;
   const formal = layout !== "classic";
   const fixed = fixGfmTablesForDocx(text);
@@ -330,6 +336,7 @@ export async function buildReportDocxDocument(
             margin: { top: 720, bottom: 720, left: 720, right: 720 },
           },
         },
+        ...wmHeader(),
         children: coverChildren,
       },
       {
@@ -339,6 +346,7 @@ export async function buildReportDocxDocument(
             ...(formal ? { pageNumbers: { start: 1 } } : {}),
           },
         },
+        ...wmHeader(),
         ...(formal ? { footers: { default: pageNumberFooter() } } : {}),
         children: body,
       },
@@ -349,7 +357,7 @@ export async function buildReportDocxDocument(
 /** 服务端生成 docx 二进制，用于邮件附件等不经过浏览器的场景。 */
 export async function buildReportDocxBuffer(
   text: string,
-  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId; issuers?: ReportIssuer[] } = {}
+  opts: { companyName?: string | null; issueDate?: Date; layout?: ReportLayoutId; issuers?: ReportIssuer[]; draft?: boolean } = {}
 ): Promise<Buffer> {
   const { Packer } = await import("docx");
   const doc = await buildReportDocxDocument(text, opts);
