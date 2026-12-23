@@ -49,6 +49,8 @@ DEEPSEEK_API_KEY=    # 可选；未设置时 AI 功能降级
 # DEEPSEEK_MODEL=deepseek-chat
 ```
 
+短信（阿里云号码认证服务）另需 `SMS_ACCESS_KEY_ID`、`SMS_ACCESS_KEY_SECRET`、`SMS_SIGN_NAME`、`SMS_TEMPLATE_LOGIN_REGISTER`（可选 `SMS_VALID_TIME` 等，见 `lib/sms.ts`），缺任何一项自动回退到共享临时验证码；密钥只放服务器 `.env.production`。
+
 律师端 LLM 配置通过数据库（`CheckupWorkspace.promptTemplate` 等）或前端 UI 设置，不依赖固定环境变量。
 
 ---
@@ -377,7 +379,7 @@ shouldUseSyncPipeline() 判断
 
 ## 版式设计与公文式报告结构（2026-12）
 
-**版式**（`lib/report-layouts.ts`）：`classic`（深蓝封面 + 原有 Arial 正文，默认）、`navy`（深蓝封面 + 公文式正文）、`orange`（白底棕橙竖线封面 + 公文式正文）。版式只影响 Word 导出和邮件附件，页边距三者一致；按律师账号存 `User.reportLayout`，接口 `/api/lawyer/me/report-layout`，页面在「AI配置 → 版式设计」。公文式正文在 `lib/report-docx-formal-body.ts`。缩略图 `public/assets/layout-*.png` 是用虚构公司导出后截图生成的，改版式后需重新生成（不要用真实客户数据）。各版式封面落款统一为 `REPORT_FIRM_NAME`。
+**版式**（`lib/report-layouts.ts`）：**`brand`「1+N 手册风」（默认，`User.reportLayout` 为空即用它）**、`classic`（深蓝封面 + 原有 Arial 正文，默认）、`navy`（深蓝封面 + 公文式正文）、`orange`（白底棕橙竖线封面 + 公文式正文）。版式只影响 Word 导出和邮件附件，页边距三者一致；按律师账号存 `User.reportLayout`，接口 `/api/lawyer/me/report-layout`，页面在「AI配置 → 版式设计」。公文式正文在 `lib/report-docx-formal-body.ts`。缩略图 `public/assets/layout-*.png` 是用虚构公司导出后截图生成的，改版式后需重新生成（不要用真实客户数据）。各版式封面落款统一为 `REPORT_FIRM_NAME`。
 
 **融合模式结构**（生成页默认模式）：抬头为委托方 / 出具单位、出具日期 / 总分；模块按实际出现顺序连续编号，正文为「加粗结论 → ### 风险分析： → ### 建议：」，大模型按 `{conclusion, risk, advice}` 返回，缺失部分用问卷预设文案补齐（`buildNarrativeModulesMarkdown()`）。拼装和高级模式仍用原六行抬头。下文与此冲突的旧描述以本节为准。
 
@@ -385,19 +387,55 @@ shouldUseSyncPipeline() 判断
 
 **1+N 手册风版式细节（`lib/report-docx-brand.ts`）：** 正文/目录/委托方信息页/打分统一四号字，段间距 = 行距（段后 0）；模块序号与模块名均为橙色；章节标题下橙色横线与标题文字等宽；目录页大号数字是真实页码——每章标题处放书签（`bookmarked()` 手动给唯一 id，docx 自带 Bookmark 的 id 永远是 1），目录用 `PAGEREF` 域，缓存值由 `estimateSectionPages()` 按字数估算，Word 里全选后 F9 更新域即得精确页码。
 
+**「1+N 手册风」版式**（`lib/report-docx-brand.ts`，导出入口在 `report-docx.ts` 里 `layout === "brand"` 分支）：参照《1+N 法律顾问赋能手册》PDF，输入仍是同一份报告 Markdown，按 `##` 拆章节后排版：橙色整页封面图（`public/assets/report-brand/cover.png`，Edge 渲染的 A4 图，标题为"企业法律顾问体检报告"，不含客户名）→ 委托方/出具单位/出具日期三行 → 目录（大号序号 + 橙色下划线，序号是章节顺序而非页码）→ 报告摘要、三方背景信息（大标题居右，两页样式相同，三方背景在摘要之后）→ 各模块页（橙色大序号 + 模块名，橙色粗体结论，橙色小标题"风险分析/建议"，列表用橙色破折号）→ 重点整改顺序建议、免责声明 → 报告出具人页 → 橙色封底。正文统一左缩进 1700 twips；正文样式 `BrandBody`：等线、四号（14pt）、固定行距 28 磅、段后 28 磅（等线在未装 Office 2016+ 的环境会被系统字体替代）。**每个章节单独一个 Word 节分页**（不用段前分页/与下段同页，否则 Word 显示格式标记时左侧有小黑点）；页眉（英文小字 + HE Partners 标志）和页码只在第一个正文节声明，其余节沿用；出具人页和封底显式放空页眉页脚。docx 必须静态 `import ... from "docx"`（和 `phrasingToRuns` 用同一个模块实例，动态 import 在 tsx 里会产生不同实例，导致 `<rootKey>` 垃圾 XML、Word 打不开）。素材在 `public/assets/report-brand/`（cover/orange/logo-dark/mark-1n-orange）。缩略图 `public/assets/layout-brand.png`。本机验证：tsx 生成 docx → PowerShell 调 Word COM 导出 PDF 看效果（不要杀 WINWORD 进程，输出换新文件名避免占用）。
+
+**报告出具人**：定稿时弹窗填写（`CheckupReportPanel.tsx`，可多行、上下排序、删除，默认预填当前律师姓名/手机号），存 `CheckupFinalReport.issuersJson`（`[{name, phone}]`，清洗逻辑在 `lib/report-issuers.ts`）；`GET /api/lawyer/checkups/[token]/report` 返回已保存名单与默认出具人；导出 Word（`downloadQuickExamDocx(..., token)`）和邮件附件（`send-email`）都读它，没有则用当前律师本人。
+
 **提示词默认版更新方式**：只改某一个标签的默认版时，把旧原文加进 `LEGACY_PROMPT_DEFAULTS`，不要升 `CHECKUP_REPORT_PROMPT_VERSION`。
 
 ---
 
+## 系统主题与品牌（2026-12）
+
+系统名称「1+N 法律顾问赋能」，主题取自《1+N 法律顾问赋能手册》（`C:\Resources\lexcheck\` 下的 PDF，不在仓库里）：橙色 #E95513（`--primary: oklch(0.641 0.195 39.7)`），辅助浅橙 #ED7742，中性色偏暖灰。令牌都在 `app/globals.css` 的 `:root`/`.dark`：背景 `--background` 暖灰（比卡片白略深，避免过亮）、`--border`/`--input` 加深（表格线要看得清，全局已把 `border-border/40~60` 改成实线）、`--destructive` 用更深的红以区别于橙。**工作区侧栏**：白底带浅橙暖色（`--sidebar: oklch(0.978 0.016 60)`），选中项橙底白字，展开分组浅橙底；曾试过整块橙色和深棕橙侧栏，用户都不喜欢。侧栏宽度 233px（admin/clients/lexcheck/dd-report 四个 page.tsx 里写死），导航项 `py-1.5` 较紧凑。侧栏左上角用 PDF 第三页的立体水泥 "1N" 位图 `public/brand/mark-1n-3d-v2.png`（**改图要换文件名**，浏览器会缓存同名静态图）。站点图标 `app/icon.png`（缩小的封面 1N，已删除旧 favicon.ico）。品牌素材在 `public/brand/`：logo-white/dark/orange.svg（HE Partners 标志）、mark-1n.svg（描边 1N）。登录页（`app/page.tsx`）左右对半：左侧登录卡片，右侧橙色底，按 PDF 封面比例排布；试过整页橙色，用户觉得太亮，已恢复对半。
+
+**开发注意：** 本机必须用 `http://localhost:3001` 访问（用 127.0.0.1 会因 allowedDevOrigins 拦截而无法 hydrate，登录页切换等交互失效）；改了 CSS 但页面没变时多半是 dev 服务器缓存，删 `.next/dev` 重启，并用 curl 取 CSS 确认已是新值再让用户看。
+
+## 问卷代填（律师替企业填写问卷）
+
+"问卷管理 → 问卷代填"标签页（`QuestionnaireConfigPanel.tsx`，URL 参数 `?view=questionnaire-config&tab=proxy`）：选客户 + 问卷模板 → `POST /api/lawyer/proxy-fill`：该客户在此模板下已有未提交草稿则续填，否则新建草稿（不受提交冷却期限制，预填客户公司名/姓名/电话）→ 跳转 `/q/[token]`（客户填写页，律师可访问，页首显示"← 返回问卷代填 / 律师代填中"）。`/api/checkups/[token]`（GET/PATCH）和 `/submit` 现在允许律师角色；律师只能操作已存在的问卷，不能凭空新建。问卷归属仍是客户账号，客户登录后能看到并继续修改、提交。
+
+## 多律师共享与生成中止
+
+同一份体检（同一问卷）下，历史报告（`QuickExamReportJob`）、定稿版（`CheckupFinalReport`）、三方报告附件都只挂在 Checkup/Workspace 上，**所有律师共享**，没有"生成人"字段；定稿版只有一份，两位律师同时编辑后保存的会覆盖先保存的（无冲突提示）。按律师区分的只有：版式（`User.reportLayout`）、提示词/自建模版（浏览器 localStorage）。若要按律师隔离或记录生成人，需加字段。
+
+**中止生成**：报告制作页生成中出现"中止"按钮（`AbortController`）；服务端用 `lib/request-abort.ts`（AsyncLocalStorage 携带 `req.signal`）让 `callChatCompletions` 的 fetch 随请求取消，并在 `generateCheckupReport` 每次写 `QuickExamReportJob` 前 `throwIfAborted()`，被中止的生成不会留下历史版本。大模型中途真正被中断这一步尚未用真实模型验证。
+
+## 服务器与部署（2026-12 迁移后）
+
+- **新服务器 47.97.68.152**（Ubuntu 22.04，与 dclink、iost、xxf.verox.fun 等项目共用，**不要动其他项目**）：应用在 `/opt/lexcheck/lexcheck`（`/opt/lexcheck/web` 为软链），pm2 进程 `lexcheck-web`（端口 3000，已设开机自启），nginx 站点 `/etc/nginx/sites-available/lexcheck`，环境变量在 `/opt/lexcheck/.env.production`（部署时复制为 `web/.env`），PostgreSQL 库 `lexcheck`。域名 `lexcheck.top`（含 www）可用；`he-partners.cc` 需要 ICP 备案，备案前外网被阿里云拦截（403），备案后需补 `www.he-partners.cc` 的证书（certbot）。证书已签发（lexcheck.top、www.lexcheck.top、he-partners.cc）。
+- **旧服务器 120.55.36.136**：lexcheck 的 pm2 进程已停（`pm2 stop` + `pm2 save`），nginx 配置和数据保留观察几天；清理前先备份库和 uploads，且不能影响同机的 fais2 等其他项目。
+- **部署**：推送到 master 触发 GitHub Actions（`.github/workflows/deploy.yml`）：SSH 到新服务器 `git fetch → reset --hard → npm ci → prisma generate → prisma db push → build → pm2 restart`。Secrets：`DEPLOY_HOST/USER/SSH_KEY/REPO_PATH`（专用密钥对在本机 `~/.ssh/lexcheck_gha`，不要提交）。本机连服务器用 `~/.ssh/dclink_demo`（root）。
+- **常见失败与处理**：(1) 构建时下载 Google 字体偶发超时 → Actions 里 Re-run failed jobs；(2) 新服务器到 `github.com` 的 HTTPS 偶发不通/被中途掐断（国内线路，`api.github.com` 反而通）→ 稍后重跑，或手动部署：本机 `git bundle create dep.bundle <旧提交>..master` → `scp` 到服务器 → `git fetch /tmp/xxx.bundle master:refs/remotes/origin/master` → 手动执行上述部署步骤。服务器上该仓库已设 `http.version=HTTP/1.1`。
+- **短信配置**：四项 `SMS_*` 已复制到 `/opt/lexcheck/.env.production`（取自同机 dclink 的真实配置，未经聊天展示）；管理员账号目前有两个：徐扬 139****9519（只能用短信登录，未绑邮箱）、徐骏 151****0176。
+
+## 待办 / 已知未验证
+
+- 用户用手机在线上测短信登录的结果尚未反馈；线上真实导出一份"1+N 手册风"Word（含出具人弹窗、邮件附件）、真实模型下"中止"生成，均未验证。
+- 后台"注册模式"里的"临时验证码"说明待更新；可考虑给 139 管理员绑定邮箱；he-partners.cc 备案后补 www 证书；旧服务器几天后清理；考虑专用 RAM 子账号发短信。
+- 目录页序号目前是章节顺序，不是页码（Word 生成时算不出页码）。
+- 手册风版式只用融合模式的样本验证过，拼装/高级模式（高级模式章节多，每章另起一页）可能还要调。
+- 其余版式（classic/navy/orange）的橙色（棕橙）未与主题橙 #E95513 对齐。
+
 ## 账号体系（邮箱为主，手机号为辅）
 
-`User` 表：`email`（唯一，主账号标识，新账号必填）、`passwordHash`（可选，未设置时只能用邮箱验证码登录）、`phone`（唯一，可选，短信服务商未接入前仍可用共享临时验证码登录，作为辅助方式保留）。
+`User` 表：`email`（唯一，主账号标识，新账号必填）、`passwordHash`（可选，未设置时只能用邮箱验证码登录）、`phone`（唯一，可选，手机号+短信验证码登录；未配置短信时回退共享临时验证码）。
 
 **登录方式（`app/api/auth/verify/route.ts` 的 `method` 字段区分）：**
 - `email_code`：邮箱验证码登录/注册。验证码由 `lib/auth.ts` 的 `createEmailVerificationCode()` 生成（6 位数字，10 分钟有效，存 `EmailVerificationCode` 表，一次性消费），通过 `lib/email.ts` 的 `sendSystemEmail()` 用后台配置的系统邮箱真实发出——与旧的手机号"共享静态码"机制不同，这是每次都不一样的真实验证码。未注册邮箱走该接口会自动创建 **客户账号**（律师账号只能由管理员在后台添加），可选填手机号。
 - `email_password`：邮箱+密码登录。未设置过密码的账号会被拒绝并提示改用验证码登录。
 - `phone_password`：手机号+密码登录，规则同 `email_password`。
-- `phone_code`（默认，向后兼容）：手机号 + 共享临时验证码（`AuthSettings.tempCode`），机制未变。
+- `phone_code`（默认，向后兼容）：手机号 + 验证码。**短信已接入阿里云号码认证服务（PNVS/Dypnsapi，`lib/sms.ts`）**：`SMS_ACCESS_KEY_ID`、`SMS_ACCESS_KEY_SECRET`、`SMS_SIGN_NAME`、`SMS_TEMPLATE_LOGIN_REGISTER` 四项都配置且不是 `demo-disabled` 时走真实短信（`request-code` 发送，`verify` 校验，`isv.*` 错误按验证码错误处理）；任何一项缺失则回退到共享临时验证码（`AuthSettings.tempCode`，生产已不再生效）。短信发送限流：同手机号 60 秒一次、每天 10 次，未知手机号每 IP 每天 20 次（`SmsSendLog` 表）。APP_ENV 为 demo/showcase 时禁止发送。AccessKey 只放服务器 `/opt/lexcheck/.env.production`，不要进代码、聊天或提交；建议用专用 RAM 子账号。后台"注册模式"里关于"临时验证码"的说明（`AdminAccountsClient.tsx`）已过时，待更新。
 
 **密码管理：** `POST /api/auth/set-password`（已登录态自助设置/修改，首次设置不需要旧密码，已有密码则必须提供正确旧密码）。密码用 Node 内置 `crypto.scryptSync` 加盐哈希（`salt:hash` 存于 `passwordHash`），未引入 bcrypt 等第三方依赖。因为验证码登录随时可用，不需要单独做"忘记密码"邮件找回流程——忘记密码时改用验证码登录，登录后在「个人资料」重新设置即可。
 
@@ -405,7 +443,7 @@ shouldUseSyncPipeline() 判断
 
 **账号创建入口（后台管理"账号管理"、律师端"客户管理"）：** 邮箱必填、手机号可选，两个唯一性都在对应 API 路由（`app/api/admin/users/*`、`app/api/lawyer/clients/*`）里各自校验。
 
-**首页即登录页：** `app/page.tsx` 不再是营销落地页（原"关于/团队/应用/资源"板块已删除），改为左右分屏——左侧欢迎语 + `LoginForm`（通过 `app/HomeLoginPanel.tsx` 包一层处理登录成功后的跳转），右侧深蓝渐变 + SVG 波浪装饰 + "HE Partners" 大字。已登录用户访问 `/` 会被服务端直接重定向到工作台/问卷页；`/login`、`/login/lawyer`、`/login/user` 三个旧路由全部重定向到 `/`。全局 `AppChrome` 在 `/` 上隐藏 `SiteHeader`/`SiteFooter`（这个页面自带极简的品牌区/联系方式，不需要通用站头）。`SiteHeader` 里原本指向首页各板块锚点的导航（关于/团队/应用/资源/联系我们）随之整体移除。
+**首页即登录页：** `app/page.tsx` 不再是营销落地页（原"关于/团队/应用/资源"板块已删除），改为左右分屏——左侧欢迎语 + `LoginForm`（通过 `app/HomeLoginPanel.tsx` 包一层处理登录成功后的跳转），右侧为橙色底 + 手册封面比例的内容（英文小字、白色 HE Partners 标志、"1+N / 法律顾问赋能"、描边 "1N" 图形、业务领域英文行、律所全称，尺寸按 vh 缩放）。已登录用户访问 `/` 会被服务端直接重定向到工作台/问卷页；`/login`、`/login/lawyer`、`/login/user` 三个旧路由全部重定向到 `/`。全局 `AppChrome` 在 `/` 上隐藏 `SiteHeader`/`SiteFooter`（这个页面自带极简的品牌区/联系方式，不需要通用站头）。`SiteHeader` 里原本指向首页各板块锚点的导航（关于/团队/应用/资源/联系我们）随之整体移除。
 
 **登录 UI：** `components/auth/LoginForm.tsx`——单一账号输入框（不再分邮箱/手机号标签），根据输入内容自动识别类型（含 `@` 判为邮箱，匹配手机号正则判为手机号）决定登录方式：邮箱和手机号都可选验证码/密码。注册页固定"邮箱必填 + 手机号选填"两个字段（不随登录框的识别结果变化），统一走 `method: "email_code"`。`LoginDialog.tsx`、`/login` 两处入口都直接渲染这一个组件。
 
@@ -442,26 +480,6 @@ shouldUseSyncPipeline() 判断
 **连通性测试：** `app/api/admin/email/test-send/route.ts`（仅管理员）用 `nodemailer.createTransport()` 直接拿表单里尚未保存的值发一封测试邮件，不落库、不依赖已保存的设置，与「公用大模型」标签页的「检测连通性」是同一种"先测后存"模式。
 
 **已接入：** 「体检报告：手动编辑 / 保存 / 定稿 / 发送客户邮箱」一节里的"发送客户邮箱"功能直接复用这里的 `AuthSettings.smtp*` 字段（通过 `lib/email.ts` 的 `sendSystemEmail()`），不需要额外的邮件配置入口。
-
----
-
-## 当前未提交改动（截至 2026-05-04）
-
-以下文件均已修改但**尚未 commit / push**，迁移到新电脑后需先确认效果再部署：
-
-| 文件 | 改动摘要 |
-|------|----------|
-| `lib/quick-exam-markdown-docx.ts` | 表格边框/表头样式；有序列表数字金色 `#B8982A`，正文深蓝 `#1A2E4A` |
-| `app/lawyer/checkups/lexcheck/export-quick-exam-report.ts` | 正文 Arial 11pt；页边距 2.12/2.54 cm；H2 `#2E74B5`，H3 `#1F4D78`；`fixGfmTablesForDocx()` |
-| `lib/dd-segment-default-templates.ts` | 快速体检模板重写为模块化结构（v3）；子节清空；版本常量 `QUICK_EXAM_TEMPLATE_VERSION = "v3"` |
-| `lib/quick-exam-pipeline.ts` | `FINAL_SYSTEM` 更新：禁表格、模块化报告格式、编号建议列表 |
-| `app/lawyer/checkups/lexcheck/LexcheckWorkspaceRightPanel.tsx` | `ensureQuickExamTemplateSeeded` 加版本检查，版本变更时强制刷新 localStorage |
-| `CLAUDE.md` | 本文件（项目文档全量更新） |
-
-**下一步：**
-1. 新电脑上 `npm install` + 配置 `.env`
-2. `npm run dev` 启动，生成一份测试报告并导出 Word，确认样式和内容结构
-3. 确认无误后 `git add` + `git commit` + `git push master` → 自动触发 GitHub Actions 部署
 
 ---
 
