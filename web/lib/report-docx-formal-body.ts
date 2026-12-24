@@ -12,7 +12,7 @@ import { blockToDocx, phrasingToPlain, phrasingToRuns } from "@/lib/quick-exam-m
 
 const BODY_INDENT = { firstLine: 480 };
 const META_LINE = /^(委托方|出具单位|总分)：/;
-const PRIORITY_SUFFIX = /^(.*?)[\s　]+(优先级：.*)$/;
+const PRIORITY_SUFFIX = /^(.*?)[\s　]+((?:优先级|风险等级)：.*)$/;
 const STAGE_LINE = /^第[一二三四五六七八九十]+阶段/;
 
 /** LLM 常用单个换行分段，Markdown 会把它并成一行；这里按换行拆成多段。 */

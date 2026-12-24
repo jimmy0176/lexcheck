@@ -253,7 +253,7 @@ export function buildNarrativeModulesMarkdown(
       const title0 = m.title.replace(/^\s*[一二三四五六七八九十\d]+\s*[、.．]\s*/, "").replace(/模块\s*$/, "");
       if (m.riskItems.length === 0) {
         return [
-          `## ${cnOrdinal(i + 1)}、${title0}模块　优先级：${m.priority}（${m.score}/${m.maxScore} 分）`,
+          `## ${cnOrdinal(i + 1)}、${title0}模块　风险等级：${m.priority}（${m.score}/${m.maxScore} 分）`,
           NO_RISK_MODULE_TEXT,
         ].join("\n\n");
       }
@@ -267,7 +267,7 @@ export function buildNarrativeModulesMarkdown(
       advice ||= presetAdvice;
       // 问卷章节标题可能自带序号和"模块"二字，先去掉，按实际出现顺序重新连续编号
       const title = m.title.replace(/^\s*[一二三四五六七八九十\d]+\s*[、.．]\s*/, "").replace(/模块\s*$/, "");
-      const blocks = [`## ${cnOrdinal(i + 1)}、${title}模块　优先级：${m.priority}（${m.score}/${m.maxScore} 分）`];
+      const blocks = [`## ${cnOrdinal(i + 1)}、${title}模块　风险等级：${m.priority}（${m.score}/${m.maxScore} 分）`];
       if (conclusion) blocks.push(`**${conclusion}**`);
       blocks.push("### 风险分析：", risk);
       if (advice) blocks.push("### 建议：", advice);
@@ -279,7 +279,7 @@ export function buildNarrativeModulesMarkdown(
 
 export function buildModulesMarkdown(modules: ModuleAssembly[]): string {
   return modules
-    .map((m) => `## ${m.title}模块　优先级：${m.priority}（${m.score}/${m.maxScore} 分）\n\n${m.bodyMarkdown}`)
+    .map((m) => `## ${m.title}模块　风险等级：${m.priority}（${m.score}/${m.maxScore} 分）\n\n${m.bodyMarkdown}`)
     .join("\n\n");
 }
 
