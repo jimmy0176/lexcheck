@@ -44,6 +44,7 @@ const GRAY = "8C8C8C";
 const FONT = { ascii: "楷体", hAnsi: "楷体", eastAsia: "楷体", cs: "楷体" };
 const BODY_INDENT = 1700; // 正文左缩进（摘要、三方背景、各模块统一），对应手册里正文栏靠右的版心
 const ISSUER_COLOR = "ED7742";
+const BODY_LINE = 500; // 固定行距 25 磅（500 twips），整份报告统一
 const BODY_SIZE = 28; // 四号（14pt），目录/委托方信息/打分等也统一使用
 const TEXT_WIDTH = 11906 - 1202 * 2; // 正文节可用宽度（twips）
 
@@ -175,7 +176,7 @@ async function renderBlocks(blocks: Content[], indent: number): Promise<Block[]>
       out.push(
         new Paragraph({
           style: "BrandBody",
-          spacing: { before: 280, after: 0, line: 560, lineRule: "exact" },
+          spacing: { before: 280, after: 0, line: BODY_LINE, lineRule: "exact" },
           indent: { left: indent },
           keepNext: true,
           children: [new TextRun({ text, bold: true, color: ORANGE })],
@@ -207,7 +208,7 @@ async function sectionTitleBlocks(title: string, style: "right" | "bar", bookmar
     return [
       new Paragraph({
         alignment: AlignmentType.RIGHT,
-        spacing: { before: 2400, after: 900 },
+        spacing: { before: 1200, after: 700 },
         children: mark(new TextRun({ text: title, size: 52, color: "1A1A1A", characterSpacing: 40 })),
       }),
     ];
@@ -286,7 +287,7 @@ async function moduleBlocks(section: Section, seq: number, bookmark: string, num
       new Paragraph({
         style: "BrandBody",
         alignment: AlignmentType.JUSTIFIED,
-        spacing: { before: 240, after: 280, line: 560, lineRule: "exact" },
+        spacing: { before: 240, after: 280, line: BODY_LINE, lineRule: "exact" },
         children: phrasingToRuns(conclusion, true, ORANGE).map((r) => r),
       })
     );
@@ -410,7 +411,7 @@ async function issuerPage(markData: Uint8Array | null, issuers: ReportIssuer[]):
 
 /* -------------------- 页码估算（目录里 PAGEREF 域的缓存值） -------------------- */
 
-const LINES_PER_PAGE = 24; // 版心高 ≈ 692pt，固定行距 28pt
+const LINES_PER_PAGE = 27; // 版心高 ≈ 692pt，固定行距 25pt
 const CHARS_PER_LINE = 27; // 版心宽 − 正文缩进 ≈ 390pt，四号字一行约 27 个汉字
 
 function blockLines(node: Content): number {
@@ -433,7 +434,7 @@ function blockLines(node: Content): number {
 
 /** 估算一个章节占几页：标题区的固定占位 + 正文行数，每章另起一页。 */
 function estimateSectionPages(section: Section, kind: "module" | "right" | "bar"): number {
-  const head = kind === "module" ? 6 : kind === "right" ? 7 : 6;
+  const head = kind === "module" ? 6 : kind === "right" ? 5 : 6;
   const lines = head + section.blocks.reduce((n, b) => n + blockLines(b), 0);
   return Math.max(1, Math.ceil(lines / LINES_PER_PAGE));
 }
@@ -553,7 +554,7 @@ export async function buildBrandReportDocument(
       default: {
         document: { run: { font: FONT, size: 20, color: INK }, paragraph: { spacing: { after: 100 } } },
       },
-      // 正文：等线、四号（14pt）、固定行距 28 磅、段后 0（段间距与行距一致）
+      // 正文：等线、四号（14pt）、固定行距 25 磅、段后 0（段间距与行距一致）
       paragraphStyles: [
         {
           id: "BrandBody",
@@ -561,7 +562,7 @@ export async function buildBrandReportDocument(
           basedOn: "Normal",
           quickFormat: true,
           run: { font: FONT, size: 28, color: INK },
-          paragraph: { spacing: { before: 0, after: 0, line: 560, lineRule: "exact" } },
+          paragraph: { spacing: { before: 0, after: 0, line: BODY_LINE, lineRule: "exact" } },
         },
         {
           id: "BrandTocNum",

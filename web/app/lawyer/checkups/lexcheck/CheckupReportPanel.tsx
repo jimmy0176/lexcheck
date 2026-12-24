@@ -670,7 +670,7 @@ export function CheckupReportPanel({
               </span>
             </label>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              未定稿的报告只能导出带「非正式版 · 草稿」水印的版本，且不能发送给客户。
+              未定稿的报告只能导出带「非正式版 · 草稿」水印的版本。
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setIssuerDialogOpen(false)}>
@@ -961,18 +961,17 @@ export function CheckupReportPanel({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-9 max-w-[260px] gap-1.5 text-sm"
+                      className="h-9 gap-1.5 text-sm"
                       disabled={genBusy || Boolean(finalizedAt)}
-                      title="AI配置"
+                      title={
+                        activeTpl
+                          ? `当前：${REPORT_MODE_META[activeTpl.mode].level}参与度${activeTpl.template ? ` · ${activeTpl.template.name}` : ""}`
+                          : "AI配置"
+                      }
                       onClick={() => setAiConfigOpen(true)}
                     >
                       <Settings2 className="h-4 w-4 shrink-0" />
-                      <span className="truncate">
-                        AI配置
-                        {activeTpl
-                          ? `：${REPORT_MODE_META[activeTpl.mode].level}参与度${activeTpl.template ? ` · ${activeTpl.template.name}` : ""}`
-                          : ""}
-                      </span>
+                      AI配置
                     </Button>
                     <Button
                       type="button"
