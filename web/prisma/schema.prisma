@@ -67,6 +67,49 @@ model User {
 
   /** 律师选择的报告 Word 版式（见 lib/report-layouts.ts），为空用默认版式。 */
   reportLayout String?
+
+  /** 律师所属工作区（办公区）key 列表，见 lib/offices.ts；一个人可以属于多个工作区。客户账号不用此字段（用 companyName）。 */
+  workspaces String[] @default([])
+}
+
+/** 律所通讯录条目（来自《剑桥颐华通讯录》，后台管理「通讯录」标签页维护）。同一个人在多个办公区会各有一条。 */
+model Contact {
+  id        String   @id @default(cuid())
+  /** 办公区 key，见 lib/offices.ts */
+  office    String
+  name      String
+  ext       String   @default("")
+  /** 手机号；总机等条目存"Tel:xxxx"原文 */
+  phone     String   @default("")
+  floor     String   @default("")
+  /** 司机/保洁等备注 */
+  title     String   @default("")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([office])
+  @@index([phone])
+}
+
+/** 律师账号注册申请：本人在登录页提交，管理员审批通过后才建立账号。 */
+model LawyerApplication {
+  id          String    @id @default(cuid())
+  name        String
+  phone       String
+  /** 申请的工作区 key 列表（只能是通讯录里的办公区） */
+  workspaces  String[]
+  /** 提交时该手机号是否在通讯录内 */
+  inContacts  Boolean   @default(false)
+  /** pending / approved / rejected */
+  status      String    @default("pending")
+  grantedAdmin Boolean  @default(false)
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  createdAt   DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([phone])
 }
 
 /** 邮箱验证码（登录/注册/换绑邮箱通用），每次生成新码、限时有效、一次性消费。 */
@@ -111,6 +154,8 @@ model AuthSettings {
   registrationMode           RegistrationMode @default(invite_only)
   inviteCode                 String?
   questionnaireCooldownHours Int              @default(24)
+  /** 律师注册申请：姓名与手机号都与通讯录一致时，免审批直接开通账号并登录。 */
+  lawyerAutoApprove          Boolean          @default(false)
   updatedAt                  DateTime         @updatedAt
 
   /** 共用 Key（律师本人未配置或调用失败时，第二优先级）。 */
@@ -244,6 +289,8 @@ model CheckupFinalReport {
 
   /** 非空即代表已定稿（锁定编辑，需先取消定稿才能再次保存/重新生成）。 */
   finalizedAt    DateTime?
+  /** 定稿人（User.id）；非管理员只能删除/取消定稿自己定稿的报告。历史数据为空。 */
+  finalizedById  String?
   emailSentAt    DateTime?
   emailSentTo    String?
   /** 报告出具人（定稿时填写）：[{ name, phone }]，用于 Word 报告倒数第二页；为空则用当前律师本人。 */

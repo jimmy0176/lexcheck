@@ -70,11 +70,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ token:
     return NextResponse.json({ error: "bad_request", message: "请先保存报告" }, { status: 400 });
   }
 
+  // 非管理员不能取消他人定稿的报告（历史数据没有定稿人，不拦）
+  const owner = workspace.finalReport.finalizedById;
+  if (!body.finalize && workspace.finalReport.finalizedAt && owner && owner !== lawyer.id && !lawyer.isAdmin) {
+    return NextResponse.json({ error: "forbidden", message: "该报告由其他律师定稿，只有定稿人或管理员可以取消定稿" }, { status: 403 });
+  }
+
   const { prisma } = await import("@/lib/prisma");
   const saved = await prisma.checkupFinalReport.update({
     where: { workspaceId: workspace.id },
     data: {
       finalizedAt: body.finalize ? new Date() : null,
+      finalizedById: body.finalize ? lawyer.id : null,
       ...(issuers ? { issuersJson: issuers } : {}),
     },
   });

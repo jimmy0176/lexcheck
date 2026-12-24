@@ -21,6 +21,7 @@ export async function PATCH(req: Request) {
       registrationMode?: string;
       inviteCode?: string;
       questionnaireCooldownHours?: number;
+      lawyerAutoApprove?: boolean;
       sharedLlmProviderId?: string;
       sharedLlmModel?: string;
       sharedLlmApiKey?: string;
@@ -47,6 +48,7 @@ export async function PATCH(req: Request) {
     if (body.registrationMode === "open" || body.registrationMode === "invite_only") {
       data.registrationMode = body.registrationMode;
     }
+    if (typeof body.lawyerAutoApprove === "boolean") data.lawyerAutoApprove = body.lawyerAutoApprove;
     if (typeof body.inviteCode === "string") data.inviteCode = body.inviteCode.trim();
     if (typeof body.questionnaireCooldownHours === "number") {
       if (!Number.isFinite(body.questionnaireCooldownHours) || body.questionnaireCooldownHours < 0) {

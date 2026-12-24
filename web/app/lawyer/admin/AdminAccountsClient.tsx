@@ -4,6 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LLM_PROVIDERS, getProviderById } from "@/lib/llm-providers";
+import { OFFICES, officeLabel } from "@/lib/offices";
+import { AdminContacts } from "./AdminContacts";
+import { AdminLawyerApplications } from "./AdminLawyerApplications";
 
 const inputCls = "h-9 w-full rounded-md border bg-background px-2.5 text-sm";
 
@@ -120,17 +123,25 @@ type UserRow = {
   isAdmin: boolean;
   name: string | null;
   companyName: string | null;
+  workspaces: string[];
   createdAt: string;
 };
 
 export function AdminAccountsClient({
   initialSettings,
   initialUsers,
+  pendingApplications = 0,
 }: {
   initialSettings: SettingsState;
   initialUsers: UserRow[];
+  pendingApplications?: number;
 }) {
-  const [activeTab, setActiveTab] = useState<"register" | "accounts" | "llm" | "email" | "other">("register");
+  const [activeTab, setActiveTab] = useState<"register" | "accounts" | "applications" | "contacts" | "llm" | "email" | "other">(
+    pendingApplications > 0 ? "applications" : "register"
+  );
+  const [pendingCount, setPendingCount] = useState(pendingApplications);
+  const [newWorkspaces, setNewWorkspaces] = useState<string[]>([]);
+  const [editWorkspaces, setEditWorkspaces] = useState<string[]>([]);
   const [settings, setSettings] = useState<SettingsState>(initialSettings);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
@@ -265,6 +276,7 @@ export function AdminAccountsClient({
           name: newName,
           companyName: newCompany,
           isAdmin: newIsAdmin,
+          workspaces: newWorkspaces,
         }),
       });
       const json = (await res.json()) as { ok?: boolean; user?: UserRow; message?: string };
@@ -275,6 +287,7 @@ export function AdminAccountsClient({
       setNewName("");
       setNewCompany("");
       setNewIsAdmin(false);
+      setNewWorkspaces([]);
     } catch (e) {
       setAddErr(String(e instanceof Error ? e.message : e));
     } finally {
@@ -302,6 +315,7 @@ export function AdminAccountsClient({
     setEditCompany(user.companyName ?? "");
     setEditEmail(user.email ?? "");
     setEditPhone(user.phone ?? "");
+    setEditWorkspaces(user.workspaces ?? []);
   }
 
   function cancelEdit() {
@@ -317,7 +331,7 @@ export function AdminAccountsClient({
         body: JSON.stringify(
           user.role === "client"
             ? { name: editName, companyName: editCompany, email: editEmail, phone: editPhone }
-            : { name: editName, email: editEmail, phone: editPhone }
+            : { name: editName, email: editEmail, phone: editPhone, workspaces: editWorkspaces }
         ),
       });
       const json = (await res.json()) as { ok?: boolean; user?: UserRow; message?: string };
@@ -344,7 +358,7 @@ export function AdminAccountsClient({
 
   const clientUsers = users.filter((u) => u.role !== "lawyer");
   const lawyerUsers = users.filter((u) => u.role === "lawyer");
-  const renderAccountTable = (list: typeof users) => (
+  const renderAccountTable = (list: typeof users, kind: "client" | "lawyer") => (
     <div className="overflow-x-auto rounded-sm border">
       <table className="w-full text-left text-sm">
         <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
@@ -353,7 +367,7 @@ export function AdminAccountsClient({
             <th className="px-3 py-2 font-medium">手机号</th>
             <th className="px-3 py-2 font-medium">角色</th>
             <th className="px-3 py-2 font-medium">姓名</th>
-            <th className="px-3 py-2 font-medium">公司名称</th>
+            <th className="px-3 py-2 font-medium">{kind === "lawyer" ? "工作区" : "公司名称"}</th>
             <th className="px-3 py-2 font-medium">管理员</th>
             <th className="px-3 py-2 font-medium">创建时间</th>
             <th className="px-3 py-2 font-medium">操作</th>
@@ -399,7 +413,27 @@ export function AdminAccountsClient({
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  {isEditing && u.role === "client" ? (
+                  {kind === "lawyer" ? (
+                    isEditing ? (
+                      <div className="flex flex-col gap-1">
+                        {OFFICES.map((o) => (
+                          <label key={o.key} className="flex items-center gap-1.5 whitespace-nowrap text-xs">
+                            <Checkbox
+                              checked={editWorkspaces.includes(o.key)}
+                              onCheckedChange={(v) =>
+                                setEditWorkspaces((cur) => (v === true ? [...cur, o.key] : cur.filter((k) => k !== o.key)))
+                              }
+                            />
+                            {o.label}
+                          </label>
+                        ))}
+                      </div>
+                    ) : u.workspaces?.length ? (
+                      u.workspaces.map(officeLabel).join("、")
+                    ) : (
+                      "—"
+                    )
+                  ) : isEditing && u.role === "client" ? (
                     <input
                       value={editCompany}
                       onChange={(e) => setEditCompany(e.target.value)}
@@ -479,6 +513,8 @@ export function AdminAccountsClient({
           [
             { key: "register", label: "注册模式" },
             { key: "accounts", label: "账号管理" },
+            { key: "applications", label: pendingCount > 0 ? `律师申请（${pendingCount}）` : "律师申请" },
+            { key: "contacts", label: "通讯录" },
             { key: "llm", label: "公用大模型" },
             { key: "email", label: "系统邮箱" },
             { key: "other", label: "其他设置" },
@@ -791,6 +827,9 @@ export function AdminAccountsClient({
       </section>
       ) : null}
 
+      {activeTab === "applications" ? <AdminLawyerApplications onPendingChange={setPendingCount} /> : null}
+      {activeTab === "contacts" ? <AdminContacts /> : null}
+
       {activeTab === "accounts" ? (
       <section className="space-y-3 rounded-md border p-4">
         <h2 className="text-base font-medium">添加账号</h2>
@@ -829,10 +868,26 @@ export function AdminAccountsClient({
               </datalist>
             </label>
           ) : (
-            <label className="flex items-center gap-2 pt-6">
-              <Checkbox checked={newIsAdmin} onCheckedChange={(v) => setNewIsAdmin(v === true)} />
-              <span className="text-sm">设为管理员</span>
-            </label>
+            <div className="space-y-2">
+              <span className="text-sm text-muted-foreground">工作区（必选，可多选）</span>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {OFFICES.map((o) => (
+                  <label key={o.key} className="flex items-center gap-1.5 text-sm">
+                    <Checkbox
+                      checked={newWorkspaces.includes(o.key)}
+                      onCheckedChange={(v) =>
+                        setNewWorkspaces((cur) => (v === true ? [...cur, o.key] : cur.filter((k) => k !== o.key)))
+                      }
+                    />
+                    {o.label}
+                  </label>
+                ))}
+              </div>
+              <label className="flex items-center gap-2">
+                <Checkbox checked={newIsAdmin} onCheckedChange={(v) => setNewIsAdmin(v === true)} />
+                <span className="text-sm">设为管理员</span>
+              </label>
+            </div>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -849,11 +904,11 @@ export function AdminAccountsClient({
         <h2 className="text-base font-medium">账号列表（{users.length}）</h2>
         <div className="space-y-2">
           <h3 className="text-sm font-medium text-muted-foreground">客户（{clientUsers.length}）</h3>
-          {renderAccountTable(clientUsers)}
+          {renderAccountTable(clientUsers, "client")}
         </div>
         <div className="space-y-2 pt-2">
           <h3 className="text-sm font-medium text-muted-foreground">律师（{lawyerUsers.length}）</h3>
-          {renderAccountTable(lawyerUsers)}
+          {renderAccountTable(lawyerUsers, "lawyer")}
         </div>
       </section>
       ) : null}

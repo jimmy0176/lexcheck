@@ -26,11 +26,12 @@ export default async function LawyerAdminPage() {
 
   const { prisma } = await import("@/lib/prisma");
   const users = await prisma.user.findMany({ orderBy: { createdAt: "desc" } });
+  const pendingApplications = await prisma.lawyerApplication.count({ where: { status: "pending" } });
 
   return (
     <main className="h-dvh overflow-hidden bg-background">
       <div className="flex h-full w-full flex-col px-1 py-1">
-        <div className="grid min-h-0 flex-1 gap-0 xl:grid-cols-[233px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-0 xl:grid-rows-1 xl:grid-cols-[233px_minmax(0,1fr)]">
           <div className="min-h-0">
             <LawyerWorkbenchSidebar groups={navGroups} isAdmin={lawyer.isAdmin} className="rounded-r-none" />
           </div>
@@ -41,6 +42,7 @@ export default async function LawyerAdminPage() {
               <h1 className="text-2xl font-semibold tracking-tight">后台管理</h1>
               <div className="mt-6">
                 <AdminAccountsClient
+                  pendingApplications={pendingApplications}
                   initialSettings={{
                     tempCodeEnabled: settings.tempCodeEnabled,
                     tempCode: settings.tempCode ?? "",
@@ -70,6 +72,7 @@ export default async function LawyerAdminPage() {
                     isAdmin: u.isAdmin,
                     name: u.name,
                     companyName: u.companyName,
+                    workspaces: u.workspaces,
                     createdAt: u.createdAt.toISOString(),
                   }))}
                 />

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isValidEmail, isValidPhone, requireAdminApi } from "@/lib/auth";
+import { sanitizeOffices } from "@/lib/offices";
 
 export const runtime = "nodejs";
 
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
       name?: string;
       companyName?: string;
       isAdmin?: boolean;
+      workspaces?: unknown;
     };
     const email = (body.email ?? "").trim();
     const phone = (body.phone ?? "").trim();
@@ -41,6 +43,11 @@ export async function POST(req: Request) {
     }
     if (role === "client" && !companyName) {
       return NextResponse.json({ error: "bad_request", message: "客户账号需填写公司名称" }, { status: 400 });
+    }
+
+    const workspaces = role === "lawyer" ? sanitizeOffices(body.workspaces) : [];
+    if (role === "lawyer" && workspaces.length === 0) {
+      return NextResponse.json({ error: "bad_request", message: "律师账号需至少选择一个工作区" }, { status: 400 });
     }
 
     const { prisma } = await import("@/lib/prisma");
@@ -63,6 +70,7 @@ export async function POST(req: Request) {
         name: name || null,
         companyName: role === "client" ? companyName : null,
         isAdmin: role === "lawyer" ? Boolean(body.isAdmin) : false,
+        workspaces,
       },
     });
     return NextResponse.json({ ok: true, user });

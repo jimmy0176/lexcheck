@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, KeyRound, Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { OFFICES } from "@/lib/offices";
 
 const inputWrapCls = "relative";
 const inputIconCls = "pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-primary";
@@ -11,7 +12,7 @@ const inputCls =
 const plainInputCls =
   "h-10 w-full appearance-none rounded-lg border border-transparent bg-muted px-3 text-base outline-none transition-colors focus:border-primary focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/25 dark:bg-primary/10";
 
-type Tab = "login" | "register";
+type Tab = "login" | "register" | "lawyer";
 type AccountKind = "email" | "phone" | "unknown";
 type LoginMethod = "code" | "password" | "reset";
 
@@ -101,6 +102,12 @@ export function LoginForm({
   const [registerPassword, setRegisterPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
   const [requireInviteCode, setRequireInviteCode] = useState(false);
+
+  // 注册律师账户：姓名 + 手机号 + 工作区（多选，必选），提交后等管理员审批
+  const [lawyerName, setLawyerName] = useState("");
+  const [lawyerPhone, setLawyerPhone] = useState("");
+  const [lawyerOffices, setLawyerOffices] = useState<string[]>([]);
+  const [lawyerDone, setLawyerDone] = useState<{ inContacts: boolean } | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [codeBusy, setCodeBusy] = useState(false);
@@ -339,6 +346,40 @@ export function LoginForm({
     }
   }
 
+  async function submitLawyerApply() {
+    if (!lawyerName.trim()) return setErr("请填写姓名");
+    if (!/^1[3-9]\d{9}$/.test(lawyerPhone.trim())) return setErr("请输入正确的手机号");
+    if (lawyerOffices.length === 0) return setErr("请至少选择一个工作区");
+    setErr(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/lawyer-apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: lawyerName.trim(), phone: lawyerPhone.trim(), workspaces: lawyerOffices }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        inContacts?: boolean;
+        autoApproved?: boolean;
+        user?: { id: string; role: string; isAdmin: boolean; name: string | null; companyName: string | null };
+        message?: string;
+      };
+      if (!res.ok || !json.ok) throw new Error(json.message ?? "提交失败");
+      // 通讯录一致、管理员开了免审批：已建号并登录，交给外层跳转（没有密码会弹出首次设置密码）
+      if (json.autoApproved && json.user) {
+        onSuccess(json.user);
+        return;
+      }
+      setLawyerDone({ inContacts: json.inContacts === true });
+    } catch (e) {
+      setErr(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {tab === "login" ? (
@@ -495,10 +536,94 @@ export function LoginForm({
             <div className="h-px flex-1 bg-border" />
           </div>
 
+          <GlowBarButton tone="outline" onClick={() => switchTab("lawyer")}>
+            注册律师账户
+          </GlowBarButton>
           <GlowBarButton tone="outline" onClick={() => switchTab("register")}>
             注册企业账户
           </GlowBarButton>
         </>
+      ) : tab === "lawyer" ? (
+        lawyerDone ? (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm leading-relaxed">
+              <p className="font-medium text-foreground">申请已提交，请等待管理员审批。</p>
+              <p className="mt-1 text-muted-foreground">审批通过后，即可用该手机号通过验证码登录。</p>
+            </div>
+            {!lawyerDone.inContacts ? (
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive">
+                提醒：该手机号不在律所通讯录内。申请已提交，但管理员会重点核实；如号码填写有误，请联系管理员更正。
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className="w-full text-center text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              onClick={() => {
+                setLawyerDone(null);
+                setLawyerName("");
+                setLawyerPhone("");
+                setLawyerOffices([]);
+                switchTab("login");
+              }}
+            >
+              返回登录
+            </button>
+          </div>
+        ) : (
+          <>
+            <label className="block space-y-1">
+              <span className="text-sm text-muted-foreground">姓名</span>
+              <input value={lawyerName} onChange={(e) => setLawyerName(e.target.value)} className={plainInputCls} />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-sm text-muted-foreground">手机号（须与通讯录中的手机号一致）</span>
+              <input
+                value={lawyerPhone}
+                onChange={(e) => setLawyerPhone(e.target.value)}
+                placeholder="请输入手机号"
+                inputMode="numeric"
+                autoComplete="off"
+                className={plainInputCls}
+              />
+            </label>
+            <div className="space-y-1.5">
+              <span className="text-sm text-muted-foreground">工作区（必选，可多选）</span>
+              <div className="grid grid-cols-2 gap-2">
+                {OFFICES.map((o) => {
+                  const on = lawyerOffices.includes(o.key);
+                  return (
+                    <label
+                      key={o.key}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                        on ? "border-primary bg-primary/10 text-foreground" : "border-transparent bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-[var(--primary)]"
+                        checked={on}
+                        onChange={() =>
+                          setLawyerOffices((cur) => (on ? cur.filter((k) => k !== o.key) : [...cur, o.key]))
+                        }
+                      />
+                      {o.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <GlowBarButton onClick={() => void submitLawyerApply()} disabled={busy}>
+              {busy ? "提交中…" : "提交申请"}
+            </GlowBarButton>
+            <button
+              type="button"
+              className="w-full text-center text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              onClick={() => switchTab("login")}
+            >
+              已有账号？返回登录
+            </button>
+          </>
+        )
       ) : (
         <>
           <label className="block space-y-1">

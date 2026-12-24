@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isValidEmail, isValidPhone, requireAdminApi } from "@/lib/auth";
+import { sanitizeOffices } from "@/lib/offices";
 
 export const runtime = "nodejs";
 
@@ -15,6 +16,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       isAdmin?: boolean;
       email?: string;
       phone?: string;
+      workspaces?: unknown;
     };
 
     if (id === admin.id && typeof body.isAdmin === "boolean" && !body.isAdmin) {
@@ -29,6 +31,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (typeof body.name === "string") data.name = body.name.trim() || null;
     if (typeof body.companyName === "string") data.companyName = body.companyName.trim() || null;
     if (typeof body.isAdmin === "boolean") data.isAdmin = body.isAdmin;
+    if (Array.isArray(body.workspaces)) data.workspaces = sanitizeOffices(body.workspaces);
     if (typeof body.email === "string") {
       const email = body.email.trim();
       if (email) {
