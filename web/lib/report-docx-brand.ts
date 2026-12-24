@@ -105,7 +105,7 @@ function parseSections(markdown: string): { preamble: Content[]; sections: Secti
   return { preamble, sections };
 }
 
-const MODULE_TITLE = /^[一二三四五六七八九十\d]+[、.．]\s*(.+?)(?:模块)?(?:[\s　]+优先级：(.*))?$/;
+const MODULE_TITLE = /^[一二三四五六七八九十\d]+[、.．]\s*(.+?)(?:模块)?(?:[\s　]+(?:优先级|风险等级)：(.*))?$/;
 const isSummary = (t: string) => t === "报告摘要";
 const isThirdParty = (t: string) => t === "三方背景信息";
 const isModule = (t: string) => /模块/.test(t) && MODULE_TITLE.test(t);
@@ -278,7 +278,7 @@ async function moduleBlocks(section: Section, seq: number, bookmark: string, num
     out.push(
       new Paragraph({
         spacing: { before: 0, after: 360 },
-        children: [new TextRun({ text: `优先级：${meta}`, color: GRAY, size: BODY_SIZE })],
+        children: [new TextRun({ text: `风险等级：${meta}`, color: "000000", size: BODY_SIZE })],
       })
     );
   }
@@ -324,7 +324,12 @@ async function contentsPage(items: Array<{ label: string; bookmark: string; page
                   spacing: { before: 0, after: 80 },
                   indent: { left: TOC_BAR_INDENT, right: TOC_BAR_INDENT },
                   border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: ORANGE, space: 4 } },
-                  children: [new SimpleField(`PAGEREF ${items[idx]!.bookmark} \\# "00" \\h`, String(items[idx]!.page).padStart(2, "0"))],
+                  // 不能用 `\# "00"` 补零：WPS 导出 PDF/打印时会把整个域显示成"错误！图片开关必须是第一个格式编排开关"。
+                  // 改为：估算页码 ≤8（实际不会到两位数）时前面放一个静态"0"，其余不补
+                  children: [
+                    ...(items[idx]!.page <= 8 ? [new TextRun({ text: "0" })] : []),
+                    new SimpleField(`PAGEREF ${items[idx]!.bookmark} \\h`, String(items[idx]!.page)),
+                  ],
                 }),
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
@@ -446,7 +451,8 @@ export async function buildBrandReportDocument(
   opts: { companyName: string; issueDate: Date; issuers?: ReportIssuer[]; draft?: boolean }
 ) {
 
-  const { preamble, sections: parsed } = parseSections(markdown);
+  // 整改建议各阶段标题里的时间窗口（"1 个月内"等）不再显示，旧报告也一并去掉
+  const { preamble, sections: parsed } = parseSections(markdown.replace(/（\s*\d+\s*(?:[–\-~～]\s*\d+)?\s*个月内\s*）/g, ""));
   // 手册顺序：摘要 → 三方背景信息 → 各模块 → 整改建议 → 免责声明；报告里三方背景原本排在摘要前，这里对调
   const sections = [...parsed];
   // 免责声明不放在正文末尾，而是单独一页放在目录之前（客户试用后的调整）
